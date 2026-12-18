@@ -103,4 +103,76 @@ public class ResetPasswordTests : BunitContext
     }
 
     #endregion
+    #region Submit
+
+    private const string NewPassword = "Fresh-Passw0rd!";
+
+    private static async Task SubmitAsync(IRenderedComponent<ResetPassword> cut)
+    {
+        await cut.Find("input[name=Email]").ChangeAsync("alice@example.com");
+        await cut.Find("input[name=Password]").ChangeAsync(NewPassword);
+        await cut.Find("input[name=ConfirmPassword]").ChangeAsync(NewPassword);
+        await cut.Find("form").SubmitAsync();
+    }
+
+    [Fact]
+    public async Task Submit_UnknownEmail_NavigatesToConfirmationWithoutReset()
+    {
+        // Arrange
+        var um = BuildUserManager();
+        var cut = Render(um, code: "valid-reset-token");
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        await um.DidNotReceiveWithAnyArgs().ResetPasswordAsync(default!, default!, default!);
+        Assert.EndsWith(
+            "/Account/ResetPasswordConfirmation",
+            Services.GetRequiredService<NavigationManager>().Uri
+        );
+    }
+
+    [Fact]
+    public async Task Submit_ResetSucceeds_NavigatesToConfirmation()
+    {
+        // Arrange
+        var um = BuildUserManager();
+        var user = new User { Email = "alice@example.com" };
+        um.FindByEmailAsync("alice@example.com").Returns(user);
+        um.ResetPasswordAsync(user, "valid-reset-token", NewPassword)
+            .Returns(IdentityResult.Success);
+        var cut = Render(um, code: "valid-reset-token");
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        await um.Received(1).ResetPasswordAsync(user, "valid-reset-token", NewPassword);
+        Assert.EndsWith(
+            "/Account/ResetPasswordConfirmation",
+            Services.GetRequiredService<NavigationManager>().Uri
+        );
+    }
+
+    [Fact]
+    public async Task Submit_ResetFails_ShowsErrors()
+    {
+        // Arrange
+        var um = BuildUserManager();
+        var user = new User { Email = "alice@example.com" };
+        um.FindByEmailAsync("alice@example.com").Returns(user);
+        um.ResetPasswordAsync(user, Arg.Any<string>(), Arg.Any<string>())
+            .Returns(IdentityResult.Failed(new IdentityError { Description = "token expired" }));
+        var cut = Render(um, code: "valid-reset-token");
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        var notifications = Services.GetRequiredService<NotificationService>();
+        Assert.Contains(notifications.Messages, m => m.Detail == "token expired");
+    }
+
+    #endregion
 }

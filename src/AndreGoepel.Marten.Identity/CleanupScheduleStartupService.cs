@@ -63,7 +63,7 @@ internal sealed class CleanupScheduleStartupService(
             .Build();
 
         var nextFire = await scheduler.RescheduleJob(TriggerKey, newTrigger, cancellationToken);
-        if (nextFire.HasValue)
+        if (nextFire.HasValue && logger.IsEnabled(LogLevel.Information))
             logger.LogInformation(
                 "Applied stored cleanup schedule '{CronSchedule}'. Next run: {NextFire:u}.",
                 settings.CronSchedule,

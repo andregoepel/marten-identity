@@ -6,9 +6,9 @@ using Quartz;
 namespace AndreGoepel.Marten.Identity.IntegrationTests.Cleanup;
 
 [Collection(IntegrationCollection.Name)]
-public class CleanupSettingsServiceTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class CleanupSettingsServiceTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

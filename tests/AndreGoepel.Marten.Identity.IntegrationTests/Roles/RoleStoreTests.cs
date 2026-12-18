@@ -9,9 +9,9 @@ using NSubstitute;
 namespace AndreGoepel.Marten.Identity.IntegrationTests.Roles;
 
 [Collection(IntegrationCollection.Name)]
-public class RoleStoreTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class RoleStoreTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

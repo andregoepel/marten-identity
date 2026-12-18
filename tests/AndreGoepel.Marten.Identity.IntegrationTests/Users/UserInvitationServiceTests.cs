@@ -19,12 +19,12 @@ namespace AndreGoepel.Marten.Identity.IntegrationTests.Users;
 /// the refusal to re-invite an account that has already been claimed.
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class UserInvitationServiceTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class UserInvitationServiceTests(MartenFixture fixture) : IAsyncLifetime
 {
     private readonly List<IServiceScope> _scopes = [];
     private ServiceProvider? _provider;
 
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

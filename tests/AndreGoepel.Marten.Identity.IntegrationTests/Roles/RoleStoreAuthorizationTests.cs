@@ -19,9 +19,9 @@ namespace AndreGoepel.Marten.Identity.IntegrationTests.Roles;
 /// instead of hunting for a missing role assignment on a user that does not exist yet.
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class RoleStoreAuthorizationTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class RoleStoreAuthorizationTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

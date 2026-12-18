@@ -203,10 +203,11 @@ public static class IdentityComponentsEndpointRouteBuilderExtensions
                 await userManager.SetTwoFactorEnabledAsync(user, false);
                 await userManager.ResetAuthenticatorKeyAsync(user);
                 var userId = await userManager.GetUserIdAsync(user);
-                resetAuthenticatorLogger.LogInformation(
-                    "User with ID '{UserId}' has reset their authentication app key.",
-                    userId
-                );
+                if (resetAuthenticatorLogger.IsEnabled(LogLevel.Information))
+                    resetAuthenticatorLogger.LogInformation(
+                        "User with ID '{UserId}' has reset their authentication app key.",
+                        userId
+                    );
 
                 await signInManager.RefreshSignInAsync(user);
 
@@ -231,10 +232,11 @@ public static class IdentityComponentsEndpointRouteBuilderExtensions
                 }
 
                 var userId = await userManager.GetUserIdAsync(user);
-                downloadLogger.LogInformation(
-                    "User with ID '{UserId}' asked for their personal data.",
-                    userId
-                );
+                if (downloadLogger.IsEnabled(LogLevel.Information))
+                    downloadLogger.LogInformation(
+                        "User with ID '{UserId}' asked for their personal data.",
+                        userId
+                    );
 
                 // Only include personal data for download
                 var personalData = new Dictionary<string, string>();

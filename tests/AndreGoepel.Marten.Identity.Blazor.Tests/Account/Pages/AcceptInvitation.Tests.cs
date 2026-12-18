@@ -149,4 +149,94 @@ public class AcceptInvitationTests : BunitContext
         Assert.DoesNotContain(InvalidLinkText, cut.Markup);
         Assert.NotEmpty(cut.FindAll("input[name=Password]"));
     }
+
+    [Fact]
+    public async Task Submit_ValidToken_SetsPasswordAndConfirmsEmail()
+    {
+        // Arrange
+        var user = new User { Email = "invitee@example.com" };
+        UserManager<User>? manager = null;
+        var cut = RenderValid(user, um =>
+        {
+            manager = um;
+            um.AddPasswordAsync(user, Password).Returns(IdentityResult.Success);
+            um.GenerateEmailConfirmationTokenAsync(user).Returns("confirm");
+        });
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        await manager!.Received(1).AddPasswordAsync(user, Password);
+        await manager!.Received(1).ConfirmEmailAsync(user, "confirm");
+    }
+
+    [Fact]
+    public async Task Submit_PasswordRejected_ShowsError()
+    {
+        // Arrange
+        var user = new User { Email = "invitee@example.com", EmailConfirmed = true };
+        var cut = RenderValid(user, um =>
+            um.AddPasswordAsync(user, Password)
+                .Returns(IdentityResult.Failed(new IdentityError { Description = "too weak" }))
+        );
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        var notifications = Services.GetRequiredService<NotificationService>();
+        Assert.Contains(notifications.Messages, m => m.Detail == "too weak");
+    }
+
+    [Fact]
+    public async Task Submit_TokenUsedMeanwhile_ShowsInvalidLink()
+    {
+        // Arrange
+        var user = new User { Email = "invitee@example.com" };
+        var cut = RenderValid(user, um =>
+            um.VerifyUserTokenAsync(
+                    Arg.Any<User>(),
+                    Arg.Any<string>(),
+                    Arg.Any<string>(),
+                    Arg.Any<string>()
+                )
+                .Returns(true, false)
+        );
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        Assert.Contains(InvalidLinkText, cut.Markup);
+    }
+
+    #region Submit helpers
+
+    private const string Password = "Invited-Passw0rd!";
+
+    private IRenderedComponent<AcceptInvitation> RenderValid(
+        User user,
+        Action<UserManager<User>> configure
+    ) => Render(userId: user.Id, code: Encode("good-token"), configure: um =>
+        {
+            um.FindByIdAsync(user.Id).Returns(user);
+            um.VerifyUserTokenAsync(
+                    Arg.Any<User>(),
+                    Arg.Any<string>(),
+                    Arg.Any<string>(),
+                    Arg.Any<string>()
+                )
+                .Returns(true);
+            configure(um);
+        });
+
+    private static async Task SubmitAsync(IRenderedComponent<AcceptInvitation> cut)
+    {
+        await cut.Find("input[name=Password]").ChangeAsync(Password);
+        await cut.Find("input[name=ConfirmPassword]").ChangeAsync(Password);
+        await cut.Find("form").SubmitAsync();
+    }
+
+    #endregion
 }

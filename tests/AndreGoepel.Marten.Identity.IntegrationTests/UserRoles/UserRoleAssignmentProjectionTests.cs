@@ -8,9 +8,9 @@ using Marten;
 namespace AndreGoepel.Marten.Identity.IntegrationTests.UserRoles;
 
 [Collection(IntegrationCollection.Name)]
-public class UserRoleAssignmentProjectionTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class UserRoleAssignmentProjectionTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 
@@ -32,8 +32,8 @@ public class UserRoleAssignmentProjectionTests(MartenFixture fixture) : IAsyncLi
             .Query<UserRoleAssignment>()
             .Where(a => a.UserGuid == userId)
             .ToListAsync(Ct);
-        Assert.Single(assignments);
-        Assert.Equal(roleId, assignments[0].RoleId);
+        var assignment = Assert.Single(assignments);
+        Assert.Equal(roleId, assignment.RoleId);
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class UserRoleAssignmentProjectionTests(MartenFixture fixture) : IAsyncLi
             .Query<UserRoleAssignment>()
             .Where(a => a.UserGuid == userId)
             .ToListAsync(Ct);
-        Assert.Single(assignments);
-        Assert.Equal(roleB, assignments[0].RoleId);
+        var assignment = Assert.Single(assignments);
+        Assert.Equal(roleB, assignment.RoleId);
     }
 
     private async Task AppendAsync(UserId streamId, params object[] events)

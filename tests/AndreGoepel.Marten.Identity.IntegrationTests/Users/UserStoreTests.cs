@@ -12,9 +12,9 @@ using RoleNames = AndreGoepel.Marten.Identity.Roles.Roles;
 namespace AndreGoepel.Marten.Identity.IntegrationTests.Users;
 
 [Collection(IntegrationCollection.Name)]
-public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 
@@ -81,8 +81,8 @@ public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         Assert.True(result.Succeeded);
         await using var session = fixture.Store.QuerySession();
         var stream = await session.Events.FetchStreamAsync(user.UserId.Value, token: Ct);
-        Assert.Single(stream);
-        Assert.IsType<UserCreated>(stream[0].Data);
+        var created = Assert.Single(stream);
+        Assert.IsType<UserCreated>(created.Data);
         Assert.DoesNotContain(stream, e => e.Data is IUserAuditedEvent);
     }
 
@@ -311,10 +311,11 @@ public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         await store.CreateAsync(user, Ct);
 
         // Assert
+        var normalizedName = RoleNames.Administrator.ToUpperInvariant();
         await using var session = fixture.Store.QuerySession();
         var role = await session
             .Query<Role>()
-            .SingleAsync(r => r.NormalizedName == RoleNames.Administrator.ToUpperInvariant(), Ct);
+            .SingleAsync(r => r.NormalizedName == normalizedName, Ct);
         Assert.False(role.Deletable);
     }
 
@@ -747,7 +748,7 @@ public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         var store = UserStoreTestHelpers.BuildStore(fixture.Store);
 
         // Assert
-        Assert.IsAssignableFrom<IUserSecurityStampStore<User>>(store);
+        Assert.IsType<IUserSecurityStampStore<User>>(store, exactMatch: false);
     }
 
     [Fact]
@@ -1150,8 +1151,8 @@ public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         var users = await store.GetUsersInRoleAsync("MEMBER", Ct);
 
         // Assert
-        Assert.Single(users);
-        Assert.Equal("alice@example.com", users[0].Email);
+        var user = Assert.Single(users);
+        Assert.Equal("alice@example.com", user.Email);
     }
 
     #endregion
@@ -1194,10 +1195,11 @@ public class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
 
     private async Task<int> CountAdministratorRolesAsync()
     {
+        var normalizedName = RoleNames.Administrator.ToUpperInvariant();
         await using var session = fixture.Store.QuerySession();
         return await session
             .Query<Role>()
-            .Where(r => r.NormalizedName == RoleNames.Administrator.ToUpperInvariant())
+            .Where(r => r.NormalizedName == normalizedName)
             .CountAsync(Ct);
     }
 

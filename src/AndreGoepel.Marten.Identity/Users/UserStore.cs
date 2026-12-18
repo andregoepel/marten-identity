@@ -267,7 +267,7 @@ public class UserStore<TUser>(
             // silently overwritten — the same accumulation race guarded on the atomic
             // lockout path (#22, #70). The re-read below therefore observes the latest
             // committed state under the lock.
-            await session.Events.AppendExclusive(userId.Value);
+            await session.Events.AppendExclusive(userId.Value, cancellationToken);
 
             var existingUser = await session.LoadAsync<User>(userId.Value, cancellationToken);
 
@@ -519,7 +519,10 @@ public class UserStore<TUser>(
 
             session.Events.Append(
                 userId.Value,
-                new UserRestored(userId, await currentUserService.GetCurrentUserIdAsync())
+                new UserRestored(
+                    userId,
+                    await currentUserService.GetCurrentUserIdAsync(cancellationToken)
+                )
                 {
                     UserName = userName,
                     Email = email,
@@ -912,10 +915,11 @@ public class UserStore<TUser>(
                 )
             );
 
+        var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                role => role.NormalizedName == normalizedRoleName,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
@@ -986,10 +990,11 @@ public class UserStore<TUser>(
             );
         }
 
+        var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                role => role.NormalizedName == normalizedRoleName,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
@@ -1040,10 +1045,11 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
+        var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                role => role.NormalizedName == normalizedRoleName,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
@@ -1108,7 +1114,7 @@ public class UserStore<TUser>(
 
         using var session = documentStore.LightweightSession();
 
-        await session.Events.AppendExclusive(userId.Value);
+        await session.Events.AppendExclusive(userId.Value, cancellationToken);
 
         var current = await session.LoadAsync<User>(userId.Value, cancellationToken) ?? user;
         var (accessFailedCount, lockoutEnd) = next(current);
@@ -1168,10 +1174,11 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
+        var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                role => role.NormalizedName == normalizedRoleName,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");

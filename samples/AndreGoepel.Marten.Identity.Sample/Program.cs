@@ -133,4 +133,4 @@ if (isE2E)
         .AllowAnonymous();
 }
 
-app.Run();
+await app.RunAsync();
