@@ -50,7 +50,7 @@ jobs:
       id-token: write # NuGet OIDC trusted publishing
       contents: read
     steps:
-      - uses: andregoepel/workflows/.github/actions/nuget-publish@main
+      - uses: andregoepel/workflows/.github/actions/nuget-publish@f963972e849806da5fb3ccbec1c82f36e98d0fb2 # main
         with:
           pack-projects: |
             src/AndreGoepel.Marten.Identity.Abstractions/AndreGoepel.Marten.Identity.Abstractions.csproj
