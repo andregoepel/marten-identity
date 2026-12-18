@@ -28,7 +28,7 @@ public class ChangePasswordTests : BunitContext
         um.HasPasswordAsync(user).Returns(hasPassword);
         configure?.Invoke(um, user);
 
-        Services.AddSingleton(auth);
+        Services.AddAuthenticationState(auth);
         Services.AddSingleton(um);
         Services.AddSingleton(Substitute.For<ILogger<ChangePassword>>());
         Services.AddSingleton(new NotificationService());

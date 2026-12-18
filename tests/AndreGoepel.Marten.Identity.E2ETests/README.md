@@ -54,7 +54,7 @@ browser binaries.
 dotnet build tests/AndreGoepel.Marten.Identity.E2ETests -c Release
 
 # 2. Install the Chromium browser Playwright drives (one time)
-pwsh tests/AndreGoepel.Marten.Identity.E2ETests/bin/Release/net10.0/playwright.ps1 install chromium
+pwsh tests/AndreGoepel.Marten.Identity.E2ETests/bin/Release/net11.0/playwright.ps1 install chromium
 
 # 3. Run
 dotnet test tests/AndreGoepel.Marten.Identity.E2ETests -c Release

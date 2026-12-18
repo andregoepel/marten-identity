@@ -4,7 +4,6 @@
 
 @using System.Buffers.Text
 
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject UserManager<User> UserManager
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
@@ -57,6 +56,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     [Parameter]
     public string? Id { get; set; }
 
@@ -90,7 +92,7 @@
             return;
         }
 
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authState = await AuthenticationState;
         var user = await UserManager.GetUserAsync(authState.User);
 
         if (user is null)
@@ -136,7 +138,7 @@
 
             _passkey.Name = input.Name.Trim();
 
-            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var authState = await AuthenticationState;
             var user = await UserManager.GetUserAsync(authState.User);
 
             if (user is null)

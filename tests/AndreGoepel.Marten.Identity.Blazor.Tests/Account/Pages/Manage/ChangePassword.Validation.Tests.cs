@@ -116,7 +116,7 @@ public class ChangePasswordValidationTests : BunitContext
         um.GetUserAsync(principal).Returns(user);
         um.HasPasswordAsync(user).Returns(true);
 
-        Services.AddSingleton(auth);
+        Services.AddAuthenticationState(auth);
         Services.AddSingleton(um);
         Services.AddSingleton(Substitute.For<ILogger<ChangePassword>>());
         Services.AddSingleton(new NotificationService());

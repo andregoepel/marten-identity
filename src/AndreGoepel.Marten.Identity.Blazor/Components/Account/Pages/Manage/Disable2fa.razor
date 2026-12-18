@@ -6,7 +6,6 @@
 @inject NavigationManager NavigationManager
 @inject ILogger<Disable2fa> Logger
 @inject NotificationService NotificationService
-@inject AuthenticationStateProvider AuthenticationStateProvider
 
 <AppPageTitle Title="@T("Disable2fa.PageTitle")" Breadcrumb="@T("Disable2fa.Breadcrumb")" />
 
@@ -48,12 +47,15 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     private User? _user;
     private bool _isProcessing;
 
     protected override async Task OnInitializedAsync()
     {
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authState = await AuthenticationState;
         _user = await UserManager.GetUserAsync(authState.User);
 
         if (_user is null)

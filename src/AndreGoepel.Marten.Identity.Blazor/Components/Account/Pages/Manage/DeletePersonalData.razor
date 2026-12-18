@@ -2,7 +2,6 @@
 @rendermode InteractiveServer
 @inherits IdentityLocalizedComponentBase
 
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject UserManager<User> UserManager
 @inject ILogger<DeletePersonalData> Logger
 @inject NotificationService NotificationService
@@ -71,13 +70,16 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     private InputModel Model { get; set; } = new();
     private User? _currentUser;
     private bool _isDeleting;
 
     protected override async Task OnInitializedAsync()
     {
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authState = await AuthenticationState;
         _currentUser = await UserManager.GetUserAsync(authState.User);
 
         if (_currentUser == null)

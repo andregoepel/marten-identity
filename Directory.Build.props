@@ -7,7 +7,7 @@
          local build reports something truthful. Kept here rather than per-project because
          every package in this repo ships from the same tag, so a per-project copy has nothing
          to say that this one does not — and the copies only ever drifted out of date. -->
-    <Version>2.0.1</Version>
+    <Version>3.0.0</Version>
     <RepositoryUrl>https://github.com/andregoepel/marten-identity</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageProjectUrl>https://github.com/andregoepel/marten-identity</PackageProjectUrl>

@@ -4,7 +4,6 @@
 
 @using System.Buffers.Text
 
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject UserManager<User> UserManager
 @inject NavigationManager NavigationManager
 @inject ConfirmService Confirm
@@ -96,6 +95,9 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     private const int MaxPasskeyCount = 100;
 
     private User? _currentUser;
@@ -108,7 +110,7 @@
 
         try
         {
-            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var authState = await AuthenticationState;
             _currentUser = await UserManager.GetUserAsync(authState.User);
 
             if (_currentUser == null)

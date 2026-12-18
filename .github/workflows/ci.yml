@@ -11,6 +11,7 @@ jobs:
   ci:
     uses: andregoepel/workflows/.github/workflows/ci-library.yml@main
     with:
+      dotnet-version: "11.0.x"
       # The E2E suite (Aspire + Playwright) needs Docker and browser binaries, so it runs
       # in its own workflow (e2e.yml) and is excluded from the fast main pipeline here.
       test-filter: "FullyQualifiedName!~E2ETests"
@@ -56,3 +57,4 @@ jobs:
             src/AndreGoepel.Marten.Identity/AndreGoepel.Marten.Identity.csproj
             src/AndreGoepel.Marten.Identity.Blazor/AndreGoepel.Marten.Identity.Blazor.csproj
           nuget-user: ${{ secrets.NUGET_USER }}
+          dotnet-version: "11.0.x"

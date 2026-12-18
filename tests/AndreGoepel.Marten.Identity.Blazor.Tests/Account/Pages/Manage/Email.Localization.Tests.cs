@@ -77,7 +77,7 @@ public class EmailLocalizationTests : BunitContext
         // NullReferenceException on that null before the notification is ever raised.
         um.GenerateChangeEmailTokenAsync(user, Arg.Any<string>()).Returns("token123");
 
-        Services.AddSingleton(auth);
+        Services.AddAuthenticationState(auth);
         Services.AddSingleton(um);
         Services.AddSingleton(Substitute.For<IEmailSender<User>>());
         Services.AddSingleton(new NotificationService());

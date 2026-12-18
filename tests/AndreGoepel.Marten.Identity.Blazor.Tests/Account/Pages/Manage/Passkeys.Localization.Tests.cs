@@ -111,7 +111,7 @@ public class PasskeysLocalizationTests : BunitContext
             .Confirm(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<ConfirmOptions>())
             .Returns(Task.FromResult<bool?>(true));
 
-        Services.AddSingleton(auth);
+        Services.AddAuthenticationState(auth);
         Services.AddSingleton(um);
         Services.AddSingleton(new NotificationService());
         Services.AddSingleton(new ConfirmService(dialog));

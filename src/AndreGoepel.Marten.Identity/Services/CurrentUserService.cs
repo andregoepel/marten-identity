@@ -12,7 +12,9 @@ internal sealed class CurrentUserService(AuthenticationStateProvider authStatePr
         AuthenticationState authState;
         try
         {
+#pragma warning disable BL0013 // State is read fresh on every call and never cached, so it cannot go stale.
             authState = await authStateProvider.GetAuthenticationStateAsync();
+#pragma warning restore BL0013
         }
         catch (InvalidOperationException)
         {
