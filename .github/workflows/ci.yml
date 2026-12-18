@@ -9,7 +9,7 @@ on:
 
 jobs:
   ci:
-    uses: andregoepel/workflows/.github/workflows/ci-library.yml@main
+    uses: andregoepel/workflows/.github/workflows/ci-library.yml@f963972e849806da5fb3ccbec1c82f36e98d0fb2
     with:
       dotnet-version: "11.0.x"
       # The E2E suite (Aspire + Playwright) needs Docker and browser binaries, so it runs

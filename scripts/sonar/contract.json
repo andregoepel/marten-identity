@@ -1,0 +1,27 @@
+{
+  "sdk": "11.0.101",
+  "serverVersion": "26.12.0.136340",
+  "centralServerId": "AA2DD71C-AaFDycIuQLOXJXX6YWNZ",
+  "gate": "Marten Identity Library 1.0.0",
+  "excludeSampleAndScriptCoverage": true,
+  "solution": "AndreGoepel.Marten.Identity.slnx",
+  "tests": {
+    "AndreGoepel.Marten.Identity.Blazor.Tests": 130,
+    "AndreGoepel.Marten.Identity.IntegrationTests": 103,
+    "AndreGoepel.Marten.Identity.Tests": 211
+  },
+  "separateE2ETestProjects": [
+    "AndreGoepel.Marten.Identity.E2ETests"
+  ],
+  "coverageAnchors": [
+    "src/AndreGoepel.Marten.Identity/Users/UserStore.cs",
+    "src/AndreGoepel.Marten.Identity.Blazor/Features/IdentityFeatureFlags.cs",
+    "src/AndreGoepel.Marten.Identity.Abstractions/Users/UserId.cs"
+  ],
+  "sourceExclusions": [
+    "**/bin/**",
+    "**/obj/**",
+    "**/.sonarqube/**",
+    "artifacts/**"
+  ]
+}
