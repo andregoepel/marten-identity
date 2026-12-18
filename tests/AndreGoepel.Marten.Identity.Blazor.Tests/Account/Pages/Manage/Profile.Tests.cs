@@ -69,10 +69,8 @@ public class ProfileTests : BunitContext
     public async Task Submit_PhoneChanged_CallsSetPhoneNumberAndNotifiesSuccess()
     {
         // Arrange
-        var (cut, um, user) = Render(
-            currentPhone: "+49 123 4567890",
-            configure: (um, user) =>
-                um.SetPhoneNumberAsync(user, Arg.Any<string>()).Returns(IdentityResult.Success)
+        var (cut, um, user) = Render(currentPhone: "+49 123 4567890", configure: (um, user) =>
+            um.SetPhoneNumberAsync(user, Arg.Any<string>()).Returns(IdentityResult.Success)
         );
         await cut.Find("input[name=PhoneNumber]").ChangeAsync("+49 999 9999999");
 
@@ -88,11 +86,9 @@ public class ProfileTests : BunitContext
     public async Task Submit_SetPhoneFails_NotifiesError()
     {
         // Arrange
-        var (cut, _, _) = Render(
-            currentPhone: "+49 123 4567890",
-            configure: (um, user) =>
-                um.SetPhoneNumberAsync(user, Arg.Any<string>())
-                    .Returns(IdentityResult.Failed(new IdentityError { Description = "bad" }))
+        var (cut, _, _) = Render(currentPhone: "+49 123 4567890", configure: (um, user) =>
+            um.SetPhoneNumberAsync(user, Arg.Any<string>())
+                .Returns(IdentityResult.Failed(new IdentityError { Description = "bad" }))
         );
         await cut.Find("input[name=PhoneNumber]").ChangeAsync("+49 999 9999999");
 

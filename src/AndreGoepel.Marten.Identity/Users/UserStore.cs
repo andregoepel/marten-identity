@@ -457,8 +457,8 @@ public class UserStore<TUser>(
                 token: cancellationToken
             );
 
-            var deletionVersion =
-                stream.LastOrDefault(e => e.Data is UserDeleted)?.Version ?? stream.Count;
+            var deletionVersion = stream.LastOrDefault(e => e.Data is UserDeleted)?.Version
+                ?? stream.Count;
 
             // Recover just the four fields UserRestored carries by scanning the pre-deletion
             // stream backwards for the most recent value of each, instead of replaying the
@@ -796,10 +796,9 @@ public class UserStore<TUser>(
         var userId = UserId.Parse(user.Id);
         var credentialId = Convert.ToBase64String(passkey.CredentialId);
 
-        var userEntity =
-            await querySession
-                .Query<TUser>()
-                .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
+        var userEntity = await querySession
+            .Query<TUser>()
+            .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
             ?? throw new InvalidOperationException("User not found");
 
         var isUpdate = userEntity.Passkeys.ContainsKey(credentialId);
@@ -832,10 +831,9 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
-        var userEntity =
-            await querySession
-                .Query<TUser>()
-                .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
+        var userEntity = await querySession
+            .Query<TUser>()
+            .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
             ?? throw new InvalidOperationException("User not found");
 
         return [.. userEntity.Passkeys.Select(kvp => kvp.Value.PasskeyInfo)];
@@ -858,10 +856,9 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
-        var userEntity =
-            await querySession
-                .Query<TUser>()
-                .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
+        var userEntity = await querySession
+            .Query<TUser>()
+            .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
             ?? throw new InvalidOperationException("User not found");
 
         return userEntity.Passkeys.TryGetValue(
@@ -915,13 +912,12 @@ public class UserStore<TUser>(
                 )
             );
 
-        var role =
-            await querySession
-                .Query<Role>()
-                .FirstOrDefaultAsync(
-                    role => role.NormalizedName == roleName.ToUpperInvariant(),
-                    cancellationToken
-                )
+        var role = await querySession
+            .Query<Role>()
+            .FirstOrDefaultAsync(
+                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                cancellationToken
+            )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
 
         using var session = documentStore.LightweightSession();
@@ -990,13 +986,12 @@ public class UserStore<TUser>(
             );
         }
 
-        var role =
-            await querySession
-                .Query<Role>()
-                .FirstOrDefaultAsync(
-                    role => role.NormalizedName == roleName.ToUpperInvariant(),
-                    cancellationToken
-                )
+        var role = await querySession
+            .Query<Role>()
+            .FirstOrDefaultAsync(
+                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                cancellationToken
+            )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
 
         using var session = documentStore.LightweightSession();
@@ -1045,13 +1040,12 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
-        var role =
-            await querySession
-                .Query<Role>()
-                .FirstOrDefaultAsync(
-                    role => role.NormalizedName == roleName.ToUpperInvariant(),
-                    cancellationToken
-                )
+        var role = await querySession
+            .Query<Role>()
+            .FirstOrDefaultAsync(
+                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                cancellationToken
+            )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
 
         return user.Roles.Any(r => r == role.RoleId);
@@ -1174,13 +1168,12 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
-        var role =
-            await querySession
-                .Query<Role>()
-                .FirstOrDefaultAsync(
-                    role => role.NormalizedName == roleName.ToUpperInvariant(),
-                    cancellationToken
-                )
+        var role = await querySession
+            .Query<Role>()
+            .FirstOrDefaultAsync(
+                role => role.NormalizedName == roleName.ToUpperInvariant(),
+                cancellationToken
+            )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
         var roleId = role.RoleId;
 
