@@ -9,7 +9,7 @@ on:
 
 jobs:
   e2e:
-    uses: andregoepel/workflows/.github/workflows/e2e.yml@main
+    uses: andregoepel/workflows/.github/workflows/e2e.yml@f963972e849806da5fb3ccbec1c82f36e98d0fb2 # main
     with:
       dotnet-version: "11.0.x"
       target-framework: net11.0
