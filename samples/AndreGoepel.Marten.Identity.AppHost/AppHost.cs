@@ -27,7 +27,10 @@ if (!isE2E)
 var identityDb = postgres.AddDatabase("identitydb");
 
 var web = builder
-    .AddProject<Projects.AndreGoepel_Marten_Identity_Sample>("web")
+    .AddDotnetProject(
+        "web",
+        "../AndreGoepel.Marten.Identity.Sample/AndreGoepel.Marten.Identity.Sample.csproj"
+    )
     .WithReference(identityDb)
     .WaitFor(identityDb)
     .WithExternalHttpEndpoints();

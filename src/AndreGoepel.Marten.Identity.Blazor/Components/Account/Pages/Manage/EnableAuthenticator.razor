@@ -7,7 +7,6 @@
 @inject UserManager<User> UserManager
 @inject UrlEncoder UrlEncoder
 @inject ILogger<EnableAuthenticator> Logger
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject NotificationService NotificationService
 @inject NavigationManager NavigationManager
 
@@ -91,6 +90,9 @@ else
 }
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     private const string AuthenticatorUriFormat = "otpauth://totp/{0}:{1}?secret={2}&issuer={0}&digits=6";
 
     private User? _user;
@@ -102,7 +104,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authState = await AuthenticationState;
         _user = await UserManager.GetUserAsync(authState.User);
         if (_user is null)
         {

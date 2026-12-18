@@ -1,7 +1,6 @@
 @page "/Account/Manage/Passkeys/Create"
 @inherits IdentityLocalizedComponentBase
 
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject UserManager<User> UserManager
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
@@ -62,9 +61,12 @@
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationState { get; set; } = default!;
+
     protected override async Task OnInitializedAsync()
     {
-        var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authState = await AuthenticationState;
         var user = await UserManager.GetUserAsync(authState.User);
 
         if (user is null)

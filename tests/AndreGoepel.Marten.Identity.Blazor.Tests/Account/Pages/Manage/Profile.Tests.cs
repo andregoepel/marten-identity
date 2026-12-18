@@ -30,7 +30,7 @@ public class ProfileTests : BunitContext
         um.GetUserAsync(principal).Returns(user);
         configure?.Invoke(um, user);
 
-        Services.AddSingleton(auth);
+        Services.AddAuthenticationState(auth);
         Services.AddSingleton(um);
         Services.AddSingleton(new NotificationService());
         return (Render<Profile>(), um, user);

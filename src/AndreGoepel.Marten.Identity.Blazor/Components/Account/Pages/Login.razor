@@ -78,15 +78,22 @@
         // Don't start passkey conditional mediation when passkeys are disabled (#66).
         if (!firstRender || !_flags.Passkey) return;
 
-        _jsModule = await JsRuntime.InvokeAsync<IJSObjectReference>(
-            "import", "./_content/AndreGoepel.Marten.Identity.Blazor/Components/Account/Shared/PasskeySubmit.razor.js");
-        _dotNetRef = DotNetObjectReference.Create(this);
+        try
+        {
+            _jsModule = await JsRuntime.InvokeAsync<IJSObjectReference>(
+                "import", "./_content/AndreGoepel.Marten.Identity.Blazor/Components/Account/Shared/PasskeySubmit.razor.js");
+            _dotNetRef = DotNetObjectReference.Create(this);
 
-        await _jsModule.InvokeVoidAsync(
-            "startConditionalMediation",
-            "/Account/PasskeyRequestOptions",
-            PasskeyAssertionUrl,
-            _dotNetRef);
+            await _jsModule.InvokeVoidAsync(
+                "startConditionalMediation",
+                "/Account/PasskeyRequestOptions",
+                PasskeyAssertionUrl,
+                _dotNetRef);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone; there is no browser left to offer passkey autofill to.
+        }
     }
 
     private void HandlePasskeySuccess(string redirectUrl) =>

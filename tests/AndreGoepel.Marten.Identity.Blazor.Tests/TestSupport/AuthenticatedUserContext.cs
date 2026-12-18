@@ -2,6 +2,7 @@ using System.Security.Claims;
 using AndreGoepel.Marten.Identity.Users;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 
@@ -42,5 +43,19 @@ internal static class AuthenticatedUserContext
         var provider = Substitute.For<AuthenticationStateProvider>();
         provider.GetAuthenticationStateAsync().Returns(new AuthenticationState(principal));
         return (provider, principal);
+    }
+
+    /// <summary>
+    /// Registers <paramref name="provider"/> and cascades its state, as the Manage pages read
+    /// the user from the cascading <see cref="AuthenticationState"/>.
+    /// </summary>
+    public static IServiceCollection AddAuthenticationState(
+        this IServiceCollection services,
+        AuthenticationStateProvider provider
+    )
+    {
+        services.AddSingleton(provider);
+        services.AddCascadingAuthenticationState();
+        return services;
     }
 }
