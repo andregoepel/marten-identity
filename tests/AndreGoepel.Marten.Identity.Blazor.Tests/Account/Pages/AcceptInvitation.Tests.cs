@@ -85,10 +85,8 @@ public class AcceptInvitationTests : BunitContext
     {
         // Arrange
         // Act — a well-formed link whose user id resolves to nobody.
-        var cut = Render(
-            userId: Guid.NewGuid().ToString(),
-            code: Encode("token"),
-            configure: um => um.FindByIdAsync(Arg.Any<string>()).Returns((User?)null)
+        var cut = Render(userId: Guid.NewGuid().ToString(), code: Encode("token"), configure: um =>
+            um.FindByIdAsync(Arg.Any<string>()).Returns((User?)null)
         );
 
         // Assert

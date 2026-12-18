@@ -6,8 +6,7 @@ public partial class UserRoleDialog
 {
     protected override async Task OnInitializedAsync()
     {
-        _user =
-            await UserManager.FindByIdAsync(UserId)
+        _user = await UserManager.FindByIdAsync(UserId)
             ?? throw new InvalidOperationException("User not found");
         _roles = await RoleManager
             .Roles.Where(role => !role.Deleted)

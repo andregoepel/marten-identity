@@ -43,9 +43,8 @@ public static class Initialization
             }
         )
         {
-            services.Configure<CookieAuthenticationOptions>(
-                scheme,
-                options => options.Cookie.SecurePolicy = CookieSecurePolicy.Always
+            services.Configure<CookieAuthenticationOptions>(scheme, options =>
+                options.Cookie.SecurePolicy = CookieSecurePolicy.Always
             );
         }
 

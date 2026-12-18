@@ -18,8 +18,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 
 // The Aspire AppHost injects the PostgreSQL connection string as "identitydb".
-var connectionString =
-    builder.Configuration.GetConnectionString("identitydb")
+var connectionString = builder.Configuration.GetConnectionString("identitydb")
     ?? throw new InvalidOperationException(
         "Connection string 'identitydb' was not found. Run the sample through the "
             + "AndreGoepel.Marten.Identity.AppHost project so Aspire can provision PostgreSQL."
@@ -128,9 +127,8 @@ app.MapDefaultEndpoints();
 // tests can follow them (the sample sends no real email). Registered only under E2E=true.
 if (isE2E)
 {
-    app.MapGet(
-            "/e2e/emails",
-            (string email, CapturingEmailSender sender) => Results.Json(sender.LinksFor(email))
+    app.MapGet("/e2e/emails", (string email, CapturingEmailSender sender) =>
+            Results.Json(sender.LinksFor(email))
         )
         .AllowAnonymous();
 }
