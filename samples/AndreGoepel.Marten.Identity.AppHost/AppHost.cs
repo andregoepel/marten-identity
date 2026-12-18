@@ -42,4 +42,4 @@ if (isE2E)
     web.WithEnvironment("E2E", "true");
 }
 
-builder.Build().Run();
+await builder.Build().RunAsync();

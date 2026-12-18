@@ -41,10 +41,11 @@ internal sealed class DeletedUserCleanupJob(
             if (usersToClean.Count == 0)
                 return;
 
-            logger.LogInformation(
-                "Erasing personal data for {Count} deleted user(s) beyond retention period.",
-                usersToClean.Count
-            );
+            if (logger.IsEnabled(LogLevel.Information))
+                logger.LogInformation(
+                    "Erasing personal data for {Count} deleted user(s) beyond retention period.",
+                    usersToClean.Count
+                );
 
             // GDPR Art. 17 erasure (#6, #16). The PII the events carry (email, password
             // hash, phone, authenticator key, recovery codes, security stamp) is scrubbed

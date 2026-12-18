@@ -55,6 +55,12 @@ public sealed class PasskeyTests(E2EAppFixture fixture) : E2ETestBase<E2EAppFixt
                 StringComparison.OrdinalIgnoreCase
             )
         );
+        Assert.False(
+            new Uri(Page.Url).AbsolutePath.StartsWith(
+                "/Account/Login",
+                StringComparison.OrdinalIgnoreCase
+            )
+        );
     }
 
     #region Helpers

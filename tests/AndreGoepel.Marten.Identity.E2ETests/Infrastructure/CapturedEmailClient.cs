@@ -26,12 +26,6 @@ public sealed class CapturedEmailClient(string appBaseUrl) : IEmailLinkSource, I
     };
 
     /// <summary>
-    /// No-op kept for symmetry with a mail-inbox client: each test uses a unique email address and
-    /// filters links by path fragment, so there is no shared inbox state to clear.
-    /// </summary>
-    public Task ClearAsync() => Task.CompletedTask;
-
-    /// <summary>
     /// Polls the capture endpoint until a link for <paramref name="toEmail"/> containing
     /// <paramref name="mustContain"/> (e.g. <c>Account/ConfirmEmail</c> or <c>Account/ResetPassword</c>)
     /// appears, then returns it (HTML-decoded so query separators are usable).

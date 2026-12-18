@@ -129,7 +129,7 @@ public class RegisterTests : BunitContext
         await SubmitAsync(cut);
 
         // Assert
-        Assert.Single(Notifications.Messages);
-        Assert.Equal(NotificationSeverity.Error, Notifications.Messages[0].Severity);
+        var message = Assert.Single(Notifications.Messages);
+        Assert.Equal(NotificationSeverity.Error, message.Severity);
     }
 }

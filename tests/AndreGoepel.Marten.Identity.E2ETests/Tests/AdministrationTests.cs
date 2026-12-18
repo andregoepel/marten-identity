@@ -84,5 +84,10 @@ public sealed class AdministrationTests(E2EAppFixture fixture) : E2ETestBase<E2E
                 StringComparison.OrdinalIgnoreCase
             )
         );
+        Assert.DoesNotContain(
+            "Administration",
+            new Uri(Page.Url).AbsolutePath,
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 }

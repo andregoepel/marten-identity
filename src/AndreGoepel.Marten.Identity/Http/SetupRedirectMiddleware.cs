@@ -9,7 +9,10 @@ public sealed class SetupRedirectMiddleware(RequestDelegate next)
 
     public async Task Invoke(HttpContext context, IQuerySession querySession)
     {
-        if (!_isConfigured && await SetupCompletion.IsCompleteAsync(querySession))
+        if (
+            !_isConfigured
+            && await SetupCompletion.IsCompleteAsync(querySession, context.RequestAborted)
+        )
         {
             _isConfigured = true;
         }

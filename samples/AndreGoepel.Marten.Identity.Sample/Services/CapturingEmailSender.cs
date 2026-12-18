@@ -23,33 +23,36 @@ public sealed class CapturingEmailSender(ILogger<CapturingEmailSender> logger) :
 
     public Task SendConfirmationLinkAsync(User user, string email, string confirmationLink)
     {
-        logger.LogInformation(
-            "[Email] Confirm your account for {Email}: {ConfirmationLink}",
-            email,
-            confirmationLink
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation(
+                "[Email] Confirm your account for {Email}: {ConfirmationLink}",
+                email,
+                confirmationLink
+            );
         Capture(email, confirmationLink);
         return Task.CompletedTask;
     }
 
     public Task SendPasswordResetLinkAsync(User user, string email, string resetLink)
     {
-        logger.LogInformation(
-            "[Email] Reset your password for {Email}: {ResetLink}",
-            email,
-            resetLink
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation(
+                "[Email] Reset your password for {Email}: {ResetLink}",
+                email,
+                resetLink
+            );
         Capture(email, resetLink);
         return Task.CompletedTask;
     }
 
     public Task SendPasswordResetCodeAsync(User user, string email, string resetCode)
     {
-        logger.LogInformation(
-            "[Email] Password-reset code for {Email}: {ResetCode}",
-            email,
-            resetCode
-        );
+        if (logger.IsEnabled(LogLevel.Information))
+            logger.LogInformation(
+                "[Email] Password-reset code for {Email}: {ResetCode}",
+                email,
+                resetCode
+            );
         Capture(email, resetCode);
         return Task.CompletedTask;
     }

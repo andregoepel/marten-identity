@@ -14,9 +14,9 @@ namespace AndreGoepel.Marten.Identity.IntegrationTests.Users;
 /// bypass the checks for seeding/bootstrap.
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class UserStoreAuthorizationTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class UserStoreAuthorizationTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

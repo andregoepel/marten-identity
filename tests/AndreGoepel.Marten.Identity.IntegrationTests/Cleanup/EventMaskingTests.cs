@@ -11,9 +11,9 @@ namespace AndreGoepel.Marten.Identity.IntegrationTests.Cleanup;
 /// erase personal data from the append-only event stream (#6, #16).
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class EventMaskingTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class EventMaskingTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

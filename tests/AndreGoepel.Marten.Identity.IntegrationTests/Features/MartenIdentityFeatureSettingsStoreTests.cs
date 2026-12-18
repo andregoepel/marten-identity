@@ -11,9 +11,9 @@ namespace AndreGoepel.Marten.Identity.IntegrationTests.Features;
 /// and <see cref="MartenIdentityFeatureProvider"/> as the default <see cref="IIdentityFeatureProvider"/>.
 /// </summary>
 [Collection(IntegrationCollection.Name)]
-public class MartenIdentityFeatureSettingsStoreTests(MartenFixture fixture) : IAsyncLifetime
+public sealed class MartenIdentityFeatureSettingsStoreTests(MartenFixture fixture) : IAsyncLifetime
 {
-    private CancellationToken Ct => TestContext.Current.CancellationToken;
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     public async ValueTask InitializeAsync() => await fixture.ResetAsync(Ct);
 

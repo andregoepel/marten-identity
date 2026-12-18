@@ -158,8 +158,7 @@ public class IdentityFeatureGateMiddlewareTests
         return (middleware, context, called);
     }
 
-    private static IIdentityFeatureProvider Provider(IdentityFeatureFlags flags) =>
-        new StubProvider(flags);
+    private static StubProvider Provider(IdentityFeatureFlags flags) => new StubProvider(flags);
 
     private sealed class StubProvider(IdentityFeatureFlags flags) : IIdentityFeatureProvider
     {
