@@ -114,7 +114,7 @@ public sealed class DeletedUserCleanupJobTests(MartenFixture fixture) : IAsyncLi
         );
     }
 
-    private IJobExecutionContext Context()
+    private static IJobExecutionContext Context()
     {
         var context = Substitute.For<IJobExecutionContext>();
         context.CancellationToken.Returns(Ct);
