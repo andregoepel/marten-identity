@@ -31,15 +31,15 @@ dotnet csharpier format .
 
 ## Releasing
 
-The [CI workflow](.github/workflows/ci.yml) builds and tests every push and PR. Pushing a tag of the form `v1.2.3` packs all three libraries with that version and publishes them to NuGet via [Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) (OIDC — no long-lived API key stored).
+The [CI workflow](.github/workflows/ci.yml) builds and tests every push and PR. Releases go through a separate, Sonar-gated flow: an annotated `v1.2.3` tag packs all three libraries with that version, and after two approvals they are published to NuGet via [Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing) (OIDC — no long-lived API key stored). See [NuGet publishing](docs/nuget-publishing.md).
 
 This requires a one-time setup on nuget.org:
 
-- A **Trusted Publishing policy** (owner `andregoepel`, repository `marten-identity`, workflow file `ci.yml`).
+- A **Trusted Publishing policy** (owner `andregoepel`, repository `marten-identity`, workflow file `nuget-publish.yml`, environment `nuget-publish`).
 - A repository **secret `NUGET_USER`** holding the nuget.org account/profile name (not the email).
 
 ```bash
-git tag v1.0.0
+git tag -a v1.0.0 -m "v1.0.0"
 git push origin v1.0.0
 ```
 

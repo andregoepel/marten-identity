@@ -1,4 +1,4 @@
-# Standby: registered but disabled until the activation described in docs/nuget-publishing.md.
+# Registered preparation workflow: 460339585. Its hash is pinned in scripts/sonar/nuget-policy.json.
 name: NuGet preparation
 
 on:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   prepare:
-    if: ${{ false && github.repository == 'andregoepel/marten-identity' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ github.repository == 'andregoepel/marten-identity' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-24.04
     environment: sonar-nuget-prepare
     timeout-minutes: 75

@@ -37,24 +37,3 @@ jobs:
             echo "::error::ServiceDefaults has drifted from app-foundation's mirrored copy (see marten-identity#158). Apply the same change to both files."
             exit 1
           fi
-
-  # Runs as a local job (not inside ci-library.yml) because NuGet.org Trusted
-  # Publishing validates job_workflow_ref against the workflow that defines
-  # the running job - a job inside a called workflow_call workflow would
-  # never match a policy scoped to this repo. See andregoepel/workflows#5.
-  pack-and-publish:
-    needs: ci
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    permissions:
-      id-token: write # NuGet OIDC trusted publishing
-      contents: read
-    steps:
-      - uses: andregoepel/workflows/.github/actions/nuget-publish@f963972e849806da5fb3ccbec1c82f36e98d0fb2 # main
-        with:
-          pack-projects: |
-            src/AndreGoepel.Marten.Identity.Abstractions/AndreGoepel.Marten.Identity.Abstractions.csproj
-            src/AndreGoepel.Marten.Identity/AndreGoepel.Marten.Identity.csproj
-            src/AndreGoepel.Marten.Identity.Blazor/AndreGoepel.Marten.Identity.Blazor.csproj
-          nuget-user: ${{ secrets.NUGET_USER }}
-          dotnet-version: "11.0.x"
