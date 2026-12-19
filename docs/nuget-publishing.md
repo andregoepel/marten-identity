@@ -1,9 +1,8 @@
 # NuGet publishing behind the Sonar gate
 
-Status: **standby**. Releases still use `pack-and-publish` in `.github/workflows/ci.yml`.
-`nuget-prepare.yml` and `nuget-publish.yml` are disabled by `false &&` in their job conditions.
+`nuget-prepare.yml` and `nuget-publish.yml` are the only way to publish this repository's packages.
 
-## Target flow
+## Release flow
 
 1. CI and the protected `sonar-main` run succeed for the exact `main` commit (`analysisReady=true`).
 2. Pushing an annotated `vX.Y.Z` tag on that commit starts **NuGet preparation**. After approval of
@@ -14,21 +13,15 @@ Status: **standby**. Releases still use `pack-and-publish` in `.github/workflows
 The evidence receipt expires 60 minutes after the Sonar run. Approve both steps within that time.
 A failed attempt needs a new `main` commit and a new tag; never rerun an uncertain upload.
 
-## Activation
+## Required configuration
 
-GitHub assigns the preparation workflow ID only once the file is on `main`, so activation is a
-separate pull request.
+- Environments `sonar-nuget-prepare` (tag `v*` only) and `nuget-publish` (branch `main` only), both
+  with a required reviewer, no administrator bypass, and the secrets `SONAR_SCAN_TOKEN` and
+  `SONAR_VERIFY_TOKEN`.
+- A tag ruleset for `refs/tags/v*` that blocks updates and deletions, without bypass actors.
+- A nuget.org trusted-publishing policy for this repository that covers all three
+  `AndreGoepel.Marten.Identity*` packages: workflow `nuget-publish.yml`, environment `nuget-publish`.
 
-1. Create the environments `sonar-nuget-prepare` (tag `v*` only) and `nuget-publish` (branch `main`
-   only). Both need a required reviewer, no administrator bypass, and the secrets
-   `SONAR_SCAN_TOKEN` and `SONAR_VERIFY_TOKEN`.
-2. Add a tag ruleset for `refs/tags/v*` that blocks updates and deletions, without bypass actors.
-3. In the activation pull request:
-   - replace the placeholder workflow ID `0` in `nuget-publish.yml` and remove both `false &&` guards;
-   - add `scripts/sonar/nuget-policy.json` with that ID and the SHA-256 of the LF-normalized
-     `nuget-prepare.yml`;
-   - remove `pack-and-publish` from `ci.yml` and update its `fileSha256` in
-     `scripts/sonar/main-policy.json`.
-4. Right after that merge, change the nuget.org trusted-publishing policy of this repository from
-   `ci.yml` to workflow `nuget-publish.yml` with environment `nuget-publish`. It must cover all three
-   `AndreGoepel.Marten.Identity*` packages.
+After changing `nuget-prepare.yml`, update `workflowSha256` in `scripts/sonar/nuget-policy.json`.
+After changing `ci.yml`, update its `fileSha256` in `scripts/sonar/main-policy.json`. Both are
+SHA-256 values of the LF-normalized file.

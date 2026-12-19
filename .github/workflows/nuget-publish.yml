@@ -1,5 +1,4 @@
-# Standby: registered but disabled until the activation described in docs/nuget-publishing.md.
-# Preparation workflow ID 0 is a placeholder; GitHub assigns the real ID after the first merge.
+# Registered preparation workflow: 460339585 (NuGet preparation).
 name: NuGet verified publication
 
 on:
@@ -16,8 +15,8 @@ concurrency:
 jobs:
   publish:
     if: >-
-      false && github.repository == 'andregoepel/marten-identity' &&
-      github.event_name == 'workflow_run' && github.event.workflow_run.workflow_id == 0 &&
+      github.repository == 'andregoepel/marten-identity' &&
+      github.event_name == 'workflow_run' && github.event.workflow_run.workflow_id == 460339585 &&
       github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v')
     runs-on: ubuntu-24.04
@@ -52,7 +51,7 @@ jobs:
             .action == "completed" and .repository.full_name == "andregoepel/marten-identity" and
             (.workflow_run | .repository.full_name == "andregoepel/marten-identity" and
               .head_repository.full_name == "andregoepel/marten-identity" and
-              .workflow_id == 0 and .path == ".github/workflows/nuget-prepare.yml" and
+              .workflow_id == 460339585 and .path == ".github/workflows/nuget-prepare.yml" and
               .name == "NuGet preparation" and .event == "push" and
               .status == "completed" and .conclusion == "success" and .head_sha == $sha and
               (.head_branch | test("^v(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\.(0|[1-9][0-9]{0,4})\\z")) and
