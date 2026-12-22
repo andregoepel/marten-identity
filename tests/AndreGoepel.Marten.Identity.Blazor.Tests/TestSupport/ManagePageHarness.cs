@@ -36,6 +36,7 @@ internal static class ManagePageHarness
         context.Services.AddSingleton(new NotificationService());
         context.Services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
         context.Services.AddSingleton(UrlEncoder.Default);
+        context.Services.TryAddIdentityFeatureProvider();
         return userManager;
     }
 

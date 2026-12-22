@@ -115,6 +115,7 @@ public class PasskeysLocalizationTests : BunitContext
         Services.AddSingleton(um);
         Services.AddSingleton(new NotificationService());
         Services.AddSingleton(new ConfirmService(dialog));
+        Services.AddIdentityFeatureProvider();
 
         return (Render<Passkeys>(), um, dialog);
     }

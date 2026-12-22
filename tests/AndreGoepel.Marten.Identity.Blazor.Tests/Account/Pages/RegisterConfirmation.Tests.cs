@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -36,6 +37,7 @@ public class RegisterConfirmationTests : BunitContext
     {
         this.UseLooseJSInterop();
         Services.AddSingleton(userManager);
+        Services.AddIdentityFeatureProvider();
 
         var nav = Services.GetRequiredService<NavigationManager>();
         var url =
@@ -107,6 +109,7 @@ public class RegisterConfirmationTests : BunitContext
 
         this.UseLooseJSInterop();
         Services.AddSingleton(userManager);
+        Services.AddIdentityFeatureProvider();
         var nav = Services.GetRequiredService<NavigationManager>();
         nav.NavigateTo("/Account/RegisterConfirmation?Email=unknown%40example.com");
         var httpContext = new DefaultHttpContext();

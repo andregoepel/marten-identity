@@ -108,6 +108,44 @@ public class IdentityFeatureGateMiddlewareTests
     }
 
     [Theory]
+    [InlineData("/Account/Register/", false)]
+    [InlineData("/Account/RegisterConfirmation/", false)]
+    [InlineData("/Account/PasskeyAssertion/", true)]
+    [InlineData("/Account/Manage/EnableAuthenticator/", true)]
+    [InlineData("/Account/Manage/Passkeys/", true)]
+    public async Task TrailingSlash_DisabledFeature_StillBlocked(string path, bool passkey)
+    {
+        // Arrange
+        // Endpoint and interactive routing ignore a trailing slash, so the gate must match
+        // slash-insensitively — an exact comparison let "/Account/Register/" slip past (MIB-2).
+        var (mw, ctx, called) = Build(path, secFetchDest: "empty");
+        var flags = passkey
+            ? new IdentityFeatureFlags { Passkey = false, TwoFactor = false }
+            : new IdentityFeatureFlags { UserRegistration = false };
+
+        // Act
+        await mw.Invoke(ctx, Provider(flags));
+
+        // Assert
+        Assert.Equal(StatusCodes.Status404NotFound, ctx.Response.StatusCode);
+        Assert.False(called.Value);
+    }
+
+    [Fact]
+    public async Task TrailingSlash_RegistrationDisabled_PageNavigation_RedirectsToLogin()
+    {
+        // Arrange
+        var (mw, ctx, called) = Build("/Account/Register/", secFetchDest: "document");
+
+        // Act
+        await mw.Invoke(ctx, Provider(new() { UserRegistration = false }));
+
+        // Assert
+        Assert.Equal("/Account/Login", ctx.Response.Headers.Location.ToString());
+        Assert.False(called.Value);
+    }
+
+    [Theory]
     [InlineData("/Account/Login")]
     [InlineData("/Account/ForgotPassword")]
     [InlineData("/Account/Manage/Profile")]
