@@ -80,6 +80,13 @@ public class UserStore<TUser>(
             }
         );
 
+    // An opaque, high-entropy token the auth cookie carries and revalidation compares on a
+    // timer; rotating it to a fresh value invalidates every cookie issued against the old
+    // one. Used when deleting a user (to end their sessions) and when restoring one (never
+    // revive a pre-deletion stamp) — see DeleteAsync/RestoreAsync (#69, MID-1).
+    private static string GenerateSecurityStamp() =>
+        Convert.ToBase64String(RandomNumberGenerator.GetBytes(20));
+
     public IQueryable<TUser> Users => querySession.Query<TUser>();
 
     public Task<string> GetUserIdAsync(TUser user, CancellationToken cancellationToken) =>
@@ -271,49 +278,53 @@ public class UserStore<TUser>(
 
             var existingUser = await session.LoadAsync<User>(userId.Value, cancellationToken);
 
-            if (existingUser != null)
-            {
-                // Lockout state (AccessFailedCount / LockoutEnd) is owned exclusively
-                // by the atomic IUserLockoutStore methods. The generic update path
-                // carries the caller's request-start snapshot, so it must never write a
-                // stale lockout value back into the stream — doing so would resurrect the
-                // failed-login accumulation race (#22). Treat the just-read committed
-                // values as authoritative here.
-                user.AccessFailedCount = existingUser.AccessFailedCount;
-                user.LockoutEnd = existingUser.LockoutEnd;
+            // A soft-deleted (or hard-removed) user must never be resurrected by a stale,
+            // pre-deletion snapshot: Apply(UserDeleted) masks the content fields and bumps the
+            // version, so an unguarded diff against the caller's old instance would re-emit the
+            // old name/email/password and clear Deleted. Reject it like any other stale write
+            // (#69/#70, MID-2).
+            if (existingUser is null || existingUser.Deleted)
+                return ConcurrencyFailure();
 
-                // Domain-layer invariant (#41): the root user must stay non-deletable so
-                // it can never be removed (which would orphan administration). Don't let
-                // a generic update flip Deletable, regardless of who initiates it.
-                if (existingUser.RootUser)
-                    user.Deletable = false;
-            }
+            // Lockout state (AccessFailedCount / LockoutEnd) is owned exclusively by the atomic
+            // IUserLockoutStore methods. The generic update path carries the caller's
+            // request-start snapshot, so it must never write a stale lockout value back into the
+            // stream — doing so would resurrect the failed-login accumulation race (#22). Treat
+            // the just-read committed values as authoritative here.
+            user.AccessFailedCount = existingUser.AccessFailedCount;
+            user.LockoutEnd = existingUser.LockoutEnd;
 
-            var changes = user.DiffAgainst(existingUser ?? new User());
+            // Domain-layer invariant (#41): the root user must stay non-deletable so it can
+            // never be removed (which would orphan administration). Don't let a generic update
+            // flip Deletable, regardless of who initiates it.
+            if (existingUser.RootUser)
+                user.Deletable = false;
 
-            // Nothing changed — release the lock without churning the stream. Keep the
-            // caller's content version in step with the projection so a follow-up update
-            // on this same instance is not spuriously rejected.
-            if (existingUser != null && !changes.Any)
+            var changes = user.DiffAgainst(existingUser);
+
+            // Nothing changed — release the lock without churning the stream. Keep the caller's
+            // content version in step with the projection so a follow-up update on this same
+            // instance is not spuriously rejected.
+            if (!changes.Any)
             {
                 user.ContentVersion = existingUser.ContentVersion;
                 return IdentityResult.Success;
             }
 
-            // Optimistic concurrency (#70): the non-lockout content is versioned. If it
-            // advanced since the caller loaded, this diff-based write is based on a stale
-            // snapshot and would silently revert the concurrent change (e.g. a 2FA toggle
-            // overwritten by a stale profile save) — reject so the caller reloads and
-            // retries. Lockout increments do not bump ContentVersion, so concurrent
-            // failed-login counting never triggers a spurious conflict here.
-            if (existingUser != null && user.ContentVersion != existingUser.ContentVersion)
+            // Optimistic concurrency (#70): the non-lockout content is versioned. If it advanced
+            // since the caller loaded, this diff-based write is based on a stale snapshot and
+            // would silently revert the concurrent change (e.g. a 2FA toggle overwritten by a
+            // stale profile save) — reject so the caller reloads and retries. Lockout increments
+            // do not bump ContentVersion, so concurrent failed-login counting never triggers a
+            // spurious conflict here.
+            if (user.ContentVersion != existingUser.ContentVersion)
                 return ConcurrencyFailure();
 
             // Fine-grained events since v2.0.0 (#138): each changed field gets its own event
             // instead of a full-state UserUpdated, so an update only ever touches what it
             // actually changed. LockoutEnd/AccessFailedCount never appear here — the
-            // read-back above (282-283) means they can't diverge from the committed state on
-            // this path; that state is owned exclusively by PersistLockoutStateAsync.
+            // authoritative-lockout read-back above means they can't diverge from the committed
+            // state on this path; that state is owned exclusively by PersistLockoutStateAsync.
             var events = new List<object>();
 
             if (changes.Email)
@@ -369,7 +380,7 @@ public class UserStore<TUser>(
             // one per appended content event; mirror it so repeated updates on the same
             // instance (some ASP.NET Identity flows call UpdateAsync more than once) keep
             // matching instead of self-conflicting (§4.3).
-            user.ContentVersion = (existingUser?.ContentVersion ?? 0) + events.Count;
+            user.ContentVersion = existingUser.ContentVersion + events.Count;
             return IdentityResult.Success;
         }
         catch (Exception ex)
@@ -413,7 +424,16 @@ public class UserStore<TUser>(
 
             using var session = documentStore.LightweightSession();
 
-            session.Events.Append(userId.Value, new UserDeleted(userId));
+            // Rotate the security stamp in the same append as the deletion so every auth
+            // cookie already issued to this account is rejected at the next revalidation.
+            // Without this a soft-deleted user keeps a live session — and, if they were an
+            // administrator, their admin authority — until the cookie would have expired on
+            // its own (#69, MID-1).
+            session.Events.Append(
+                userId.Value,
+                new UserDeleted(userId),
+                new SecurityStampRotated(userId, GenerateSecurityStamp())
+            );
             await session.SaveChangesAsync(cancellationToken);
             return IdentityResult.Success;
         }
@@ -460,16 +480,18 @@ public class UserStore<TUser>(
             var deletionVersion = stream.LastOrDefault(e => e.Data is UserDeleted)?.Version
                 ?? stream.Count;
 
-            // Recover just the four fields UserRestored carries by scanning the pre-deletion
+            // Recover the account fields UserRestored carries by scanning the pre-deletion
             // stream backwards for the most recent value of each, instead of replaying the
             // full projection through a hand-maintained switch over every event type that has
             // ever touched the stream. That switch was a silent-data-loss trap: a new event
-            // type missing from it would restore the user with a stale email/password/stamp
-            // and nothing — no compiler error, no failing test — would say so (#138).
+            // type missing from it would restore the user with a stale email/password and
+            // nothing — no compiler error, no failing test — would say so (#138). The security
+            // stamp is deliberately NOT recovered: a restored account is issued a fresh stamp
+            // below, so a cookie captured while it was live cannot be revalidated after restore
+            // (#69, MID-1).
             string? userName = null;
             string? email = null;
             string? passwordHash = null;
-            string? securityStamp = null;
 
             foreach (var e in stream.Where(e => e.Version < deletionVersion).Reverse())
             {
@@ -497,21 +519,8 @@ public class UserStore<TUser>(
                     UserRestored ev => ev.PasswordHash,
                     _ => null,
                 };
-                securityStamp ??= e.Data switch
-                {
-                    UserCreated ev => ev.SecurityStamp,
-                    UserUpdated ev => ev.SecurityStamp,
-                    SecurityStampRotated ev => ev.SecurityStamp,
-                    UserRestored ev => ev.SecurityStamp,
-                    _ => null,
-                };
 
-                if (
-                    userName is not null
-                    && email is not null
-                    && passwordHash is not null
-                    && securityStamp is not null
-                )
+                if (userName is not null && email is not null && passwordHash is not null)
                     break;
             }
 
@@ -527,7 +536,7 @@ public class UserStore<TUser>(
                     UserName = userName,
                     Email = email,
                     PasswordHash = passwordHash,
-                    SecurityStamp = securityStamp,
+                    SecurityStamp = GenerateSecurityStamp(),
                 }
             );
             await session.SaveChangesAsync(cancellationToken);
@@ -549,10 +558,14 @@ public class UserStore<TUser>(
         }
     }
 
+    // A soft-deleted account must resolve to "no such user" when identity looks one up by id —
+    // notably UserManager.GetUserAsync, the choke point circuit revalidation relies on (#69,
+    // MID-1). FindByName/FindByEmail need no guard: UserDeleted masks the normalized name and
+    // email to null, so a deleted user is already unreachable through them.
     public async Task<TUser?> FindByIdAsync(string userId, CancellationToken cancellationToken) =>
         await querySession
             .Query<TUser>()
-            .FirstOrDefaultAsync(x => x.Id == userId, cancellationToken);
+            .FirstOrDefaultAsync(x => x.Id == userId && !x.Deleted, cancellationToken);
 
     public async Task<TUser?> FindByNameAsync(
         string normalizedUserName,
@@ -842,6 +855,8 @@ public class UserStore<TUser>(
         return [.. userEntity.Passkeys.Select(kvp => kvp.Value.PasskeyInfo)];
     }
 
+    // UserDeleted does not clear stored passkeys, so without the !Deleted guard a soft-deleted
+    // account could still authenticate by passkey (#69, MID-1).
     public async Task<TUser?> FindByPasskeyIdAsync(
         byte[] credentialId,
         CancellationToken cancellationToken
@@ -849,7 +864,7 @@ public class UserStore<TUser>(
         await querySession
             .Query<TUser>()
             .FirstOrDefaultAsync(
-                x => x.Passkeys.Keys.Contains(Convert.ToBase64String(credentialId)),
+                x => x.Passkeys.Keys.Contains(Convert.ToBase64String(credentialId)) && !x.Deleted,
                 cancellationToken
             );
 

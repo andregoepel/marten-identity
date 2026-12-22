@@ -182,6 +182,22 @@ public class UserProjectionTests
         Assert.Equal(deletedAt, user.DeletedAt);
     }
 
+    [Fact]
+    public void Apply_UserDeleted_BumpsContentVersion()
+    {
+        // Deletion is content: the bump makes a stale pre-deletion snapshot fail UpdateAsync's
+        // optimistic-concurrency check instead of silently resurrecting the account (MID-2).
+        // Arrange
+        var user = new User { ContentVersion = 4 };
+        var @event = new UserDeleted(UserId.New());
+
+        // Act
+        _projection.Apply(@event, user);
+
+        // Assert
+        Assert.Equal(5, user.ContentVersion);
+    }
+
     #endregion
 
     #region UserRestored

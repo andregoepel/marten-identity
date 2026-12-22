@@ -1,5 +1,6 @@
 using AndreGoepel.Marten.Identity.Roles;
 using AndreGoepel.Marten.Identity.UserRoles;
+using AndreGoepel.Marten.Identity.Users;
 using Marten;
 using RoleNames = AndreGoepel.Marten.Identity.Roles.Roles;
 
@@ -38,6 +39,14 @@ public sealed class IdentityAuthorizer(
 
         // Fail closed: an unidentified caller is never treated as an administrator.
         if (actor.Value == Guid.Empty)
+            return false;
+
+        // A deleted (or hard-removed) account carries no authority, even while a historical
+        // Administrator assignment still resolves in the projection: deleting or deactivating
+        // an admin must end their power at once, not linger until their auth cookie expires
+        // (#69, MID-1).
+        var actingUser = await querySession.LoadAsync<User>(actor.Value, cancellationToken);
+        if (actingUser is null || actingUser.Deleted)
             return false;
 
         // DB-authoritative: check the live projection, not claims (#41 — the acting

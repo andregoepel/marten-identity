@@ -45,6 +45,11 @@ internal sealed partial class UserProjection : SingleStreamProjection<User, Guid
         user.Deleted = true;
         user.DeletedBy = @event.DeletedBy;
         user.DeletedAt = @event.DeletedAt;
+
+        // Deletion is a content change: advancing the optimistic-concurrency token makes a
+        // stale, pre-deletion snapshot flowing through UpdateAsync fail the version check
+        // instead of silently resurrecting the masked account (#70, MID-2).
+        user.ContentVersion++;
     }
 
     [SuppressMessage(
