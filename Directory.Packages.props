@@ -26,6 +26,8 @@
   <ItemGroup Label="E2E (browser-driven tests)">
     <PackageVersion Include="AndreGoepel.Testing.E2E" Version="2.0.0" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <!-- GHSA-r5w3-c3gf-w53h: patch the transitive YamlDotNet dependency of Aspire. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
     <PackageVersion Include="Microsoft.Playwright" Version="1.66.0" />
   </ItemGroup>
 
