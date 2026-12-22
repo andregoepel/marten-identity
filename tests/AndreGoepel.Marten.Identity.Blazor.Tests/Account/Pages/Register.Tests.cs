@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Features;
 using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Users;
@@ -22,7 +23,8 @@ public class RegisterTests : BunitContext
 
     private (IRenderedComponent<Register> Cut, IEmailSender<User> Email) Render(
         Action<UserManager<User>>? configure = null,
-        bool requireConfirmedAccount = true
+        bool requireConfirmedAccount = true,
+        IdentityFeatureFlags? features = null
     )
     {
         this.UseLooseJSInterop();
@@ -63,6 +65,7 @@ public class RegisterTests : BunitContext
         Services.AddSingleton(new NotificationService());
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddAccountLinkBuilder();
+        Services.AddIdentityFeatureProvider(features);
 
         return (Render<Register>(), emailSender);
     }
@@ -141,5 +144,29 @@ public class RegisterTests : BunitContext
         // Assert
         var message = Assert.Single(Notifications.Messages);
         Assert.Equal(NotificationSeverity.Error, message.Severity);
+    }
+
+    [Fact]
+    public async Task Submit_RegistrationDisabled_CreatesNoAccountAndRedirectsToLogin()
+    {
+        // Arrange
+        // An interactive (in-circuit) submit never passes through the HTTP feature gate, so the
+        // page guard and the RegisterUser re-check must stop account creation themselves (MIB-2).
+        var (cut, email) = Render(
+            um =>
+                um.CreateAsync(Arg.Any<User>(), Arg.Any<string>()).Returns(IdentityResult.Success),
+            features: new IdentityFeatureFlags { UserRegistration = false }
+        );
+        var um = Services.GetRequiredService<UserManager<User>>();
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        await um.DidNotReceive().CreateAsync(Arg.Any<User>(), Arg.Any<string>());
+        await email
+            .DidNotReceive()
+            .SendConfirmationLinkAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>());
+        Assert.Contains("Account/Login", Nav.Uri);
     }
 }

@@ -13,8 +13,11 @@
 @inject AccountLinkBuilder AccountLinks
 @inject NotificationService NotificationService
 @inject LoginTokenProtector LoginTokens
+@inject IIdentityFeatureProvider Features
 
 <AppPageTitle Title="@T("Register.PageTitle")" />
+
+<IdentityFeatureGuard Feature="IdentityFeature.UserRegistration" />
 
 <div class="ag-login-head">
     <RadzenText TagName="TagName.H1" TextStyle="TextStyle.H4" Text="@T("Register.Heading")" />
@@ -79,6 +82,16 @@
 
     private async Task RegisterUser(InputModel model)
     {
+        // Re-check the flag at the point of account creation: the HTTP feature gate never runs
+        // for an in-circuit submit, so without this an interactive navigation to a disabled
+        // registration page could still create an account (MIB-2).
+        var flags = await Features.GetAsync();
+        if (!flags.UserRegistration)
+        {
+            NavigationManager.NavigateTo("Account/Login", forceLoad: true, replace: true);
+            return;
+        }
+
         var user = new User();
 
         await UserStore.SetUserNameAsync(user, model.Email, CancellationToken.None);

@@ -41,6 +41,11 @@ public sealed class IdentityFeatureGateMiddleware(RequestDelegate next)
     /// </summary>
     private static IdentityFeature? MapPathToFeature(string path)
     {
+        // Match slash-insensitively: ASP.NET endpoint and interactive routing treat
+        // "/Account/Register/" and "/Account/Register" as the same page, so an exact
+        // comparison would let a trailing slash walk straight past the gate (MIB-2).
+        path = path.TrimEnd('/');
+
         if (
             PathIs(path, "/Account/Register")
             || PathIs(path, "/Account/RegisterConfirmation")

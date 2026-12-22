@@ -12,6 +12,8 @@
 
 <AppPageTitle Title="@T("ResendEmailConfirmation.PageTitle")" />
 
+<IdentityFeatureGuard Feature="IdentityFeature.UserRegistration" />
+
 <div class="ag-login-head">
     <RadzenText TagName="TagName.H1" TextStyle="TextStyle.H4" Text="@T("ResendEmailConfirmation.Heading")" />
     <RadzenText TextStyle="TextStyle.Body2" class="ag-login-sub" Text="@T("ResendEmailConfirmation.Subheading")" />

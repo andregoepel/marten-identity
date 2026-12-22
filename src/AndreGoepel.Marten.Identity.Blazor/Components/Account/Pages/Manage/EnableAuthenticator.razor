@@ -12,6 +12,8 @@
 
 <AppPageTitle Title="@T("EnableAuthenticator.PageTitle")" Breadcrumb="@T("EnableAuthenticator.Breadcrumb")" />
 
+<IdentityFeatureGuard Feature="IdentityFeature.TwoFactor" />
+
 @if (_recoveryCodes is not null)
 {
     <div class="rz-p-4 rz-p-md-6">

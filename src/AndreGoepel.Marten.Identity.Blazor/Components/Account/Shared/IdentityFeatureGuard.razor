@@ -1,0 +1,21 @@
+@inject IIdentityFeatureProvider Features
+@inject NavigationManager NavigationManager
+
+@code {
+    /// <summary>
+    /// The feature this page belongs to. When it is disabled the component redirects to the
+    /// login page, so an in-circuit navigation — a SignalR message the HTTP feature gate never
+    /// sees (MIB-2) — cannot reach a disabled feature's UI. Pair it with the server-side
+    /// <c>IdentityFeatureGateMiddleware</c>, which covers ordinary HTTP requests.
+    /// </summary>
+    [Parameter]
+    [EditorRequired]
+    public IdentityFeature Feature { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var flags = await Features.GetAsync();
+        if (!flags.IsEnabled(Feature))
+            NavigationManager.NavigateTo("Account/Login", forceLoad: true, replace: true);
+    }
+}
