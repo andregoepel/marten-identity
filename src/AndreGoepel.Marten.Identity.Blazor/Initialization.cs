@@ -35,6 +35,14 @@ public static class Initialization
             options.Configure(configureOptions);
         }
 
+        // Account mail links (password reset, email confirmation, invitation acceptance) are
+        // built from the host-configured public base URI rather than the client-supplied
+        // circuit base URI (#281). The startup validator fails the host closed when the option
+        // is unset outside Development, so a production deployment can never serve the
+        // vulnerable fallback.
+        services.TryAddScoped<AccountLinkBuilder>();
+        services.AddHostedService<PublicBaseUriStartupValidator>();
+
         // Feed the identity ApplicationName into the design system's brand name so
         // AppPageTitle renders "{page title} – {ApplicationName}" without every page
         // passing a Suffix (this replaces the old IdentityPageTitle wrapper). The

@@ -19,6 +19,7 @@ public sealed class ResendEmailConfirmationTests : BunitContext
     {
         var um = this.UseSignedInUser(null);
         Services.AddSingleton(_sender);
+        Services.AddAccountLinkBuilder();
         return (Render<ResendEmailConfirmation>(), um);
     }
 
@@ -67,7 +68,10 @@ public sealed class ResendEmailConfirmationTests : BunitContext
             .SendConfirmationLinkAsync(
                 user,
                 "alice@example.com",
-                Arg.Is<string>(link => link.Contains("ConfirmEmail"))
+                Arg.Is<string>(link =>
+                    link.StartsWith(AccountLinkTestSupport.PublicOrigin)
+                    && link.Contains("Account/ConfirmEmail")
+                )
             );
         Assert.Contains(this.Notifications().Messages, m =>
             m.Severity == NotificationSeverity.Info

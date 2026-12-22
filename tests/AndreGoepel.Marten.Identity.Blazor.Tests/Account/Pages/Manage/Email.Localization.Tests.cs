@@ -81,6 +81,7 @@ public class EmailLocalizationTests : BunitContext
         Services.AddSingleton(um);
         Services.AddSingleton(Substitute.For<IEmailSender<User>>());
         Services.AddSingleton(new NotificationService());
+        Services.AddAccountLinkBuilder();
         return Render<EmailPage>();
     }
 

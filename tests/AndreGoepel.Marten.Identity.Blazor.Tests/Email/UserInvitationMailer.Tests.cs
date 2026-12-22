@@ -3,7 +3,6 @@ using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Services;
 using AndreGoepel.Marten.Identity.Users;
 using Marten;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -31,22 +30,26 @@ public sealed class UserInvitationMailerTests
             Options.Create(new IdentityOptions()),
             NullLogger<UserStore<User>>.Instance
         );
+        // Build links from the configured trusted origin; the circuit base URI is set to an
+        // attacker-controlled host to prove it never leaks into the invitation link.
+        var links = new AccountLinkBuilder(
+            Options.Create(
+                new MartenIdentityBlazorOptions { PublicBaseUri = new Uri(TrustedOrigin) }
+            ),
+            new TestNavigationManager("https://attacker.example/"),
+            NullLogger<AccountLinkBuilder>.Instance
+        );
         _mailer = new UserInvitationMailer(
             new UserInvitationService(_userManager, userStore, _authorizer),
             _sender,
-            new FixedNavigationManager()
+            links
         );
         _userManager
             .GenerateUserTokenAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>())
             .Returns("invite-token");
     }
 
-    private sealed class FixedNavigationManager : NavigationManager
-    {
-        public FixedNavigationManager() => Initialize("https://app.test/", "https://app.test/");
-
-        protected override void NavigateToCore(string uri, bool forceLoad) { }
-    }
+    private const string TrustedOrigin = "https://app.test/";
 
     [Fact]
     public async Task InviteAsync_NotAdministrator_FailsWithoutSending()
@@ -93,7 +96,10 @@ public sealed class UserInvitationMailerTests
                 Arg.Is<User>(u => u.Email == "bob@example.com"),
                 "bob@example.com",
                 Arg.Is<string>(link =>
-                    link.Contains("Account/AcceptInvitation?userId=") && link.Contains("&code=")
+                    link.StartsWith(TrustedOrigin)
+                    && !link.Contains("attacker.example")
+                    && link.Contains("Account/AcceptInvitation?userId=")
+                    && link.Contains("&code=")
                 ),
                 Arg.Any<CancellationToken>()
             );

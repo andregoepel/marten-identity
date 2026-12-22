@@ -1,7 +1,6 @@
 using System.Text;
 using AndreGoepel.Core;
 using AndreGoepel.Marten.Identity.Users;
-using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -20,7 +19,7 @@ namespace AndreGoepel.Marten.Identity.Blazor.Email;
 internal sealed class UserInvitationMailer(
     UserInvitationService invitations,
     IUserInvitationEmailSender emailSender,
-    NavigationManager navigation
+    AccountLinkBuilder links
 )
 {
     public async Task<IdentityResult> InviteAsync(
@@ -70,8 +69,8 @@ internal sealed class UserInvitationMailer(
         // userId identifies the account; the token rides in the query Base64Url-encoded so
         // it survives the URL intact.
         var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(details.Token));
-        var link = navigation.GetUriWithQueryParameters(
-            navigation.ToAbsoluteUri("Account/AcceptInvitation").AbsoluteUri,
+        var link = links.BuildLink(
+            "Account/AcceptInvitation",
             new Dictionary<string, object?> { ["userId"] = details.User.Id, ["code"] = encodedCode }
         );
 
