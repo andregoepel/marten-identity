@@ -12,6 +12,24 @@ public sealed class MartenIdentityBlazorOptions
     public string? ApplicationName { get; set; }
 
     /// <summary>
+    /// Absolute public origin the application is reached at (for example
+    /// <c>https://id.example.com/</c>). Every account mail link — password reset, email
+    /// confirmation, invitation acceptance — is built from this value rather than from the
+    /// Blazor circuit's base URI, which the client supplies on <c>StartCircuit</c> and the
+    /// server does not validate against the request host. Without it an attacker could open a
+    /// circuit with a forged base URI, trigger a reset for a known address, and have the
+    /// genuine mail carry a link pointing at their own host.
+    /// <para>
+    /// Required outside the Development environment: the host fails to start when it is unset
+    /// (see <see cref="PublicBaseUriStartupValidator"/>). In Development an unset value only
+    /// logs a warning and <see cref="AccountLinkBuilder"/> falls back to the circuit base URI
+    /// so local runs keep working. Must be an absolute URI; a trailing slash is recommended so
+    /// relative paths resolve predictably.
+    /// </para>
+    /// </summary>
+    public Uri? PublicBaseUri { get; set; }
+
+    /// <summary>
     /// Configuration baseline for the identity feature flags (#66). These are the values the
     /// default <see cref="IIdentityFeatureProvider"/> serves; a host that persists the flags
     /// registers its own provider whose stored value takes precedence. All default to

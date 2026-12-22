@@ -38,6 +38,22 @@ builder.Services.AddMartenIdentityBlazor(options =>
     options.EnableUserRegistration = true;
     options.EnableTwoFactor = true;
     options.EnablePasskey = true;
+
+    // Account mail links are built from this trusted origin rather than the client-supplied
+    // Blazor circuit base URI. Required outside Development (the host fails to start when it is
+    // unset); this sample runs under Aspire in Development, where an unset value only warns and
+    // falls back to the request origin. A real deployment sets it to the app's public origin —
+    // honoured here from configuration (e.g. the E2E harness) when provided.
+    if (
+        Uri.TryCreate(
+            builder.Configuration["PublicBaseUri"],
+            UriKind.Absolute,
+            out var publicBaseUri
+        )
+    )
+    {
+        options.PublicBaseUri = publicBaseUri;
+    }
 });
 
 // Background Quartz job that purges soft-deleted users after the retention window.

@@ -20,10 +20,32 @@ dotnet add package AndreGoepel.Marten.Identity.Blazor
 
 ```csharp
 builder.Services.AddMartenIdentity();       // from AndreGoepel.Marten.Identity
-builder.Services.AddMartenIdentityBlazor(); // registers CascadingAuthenticationState
-                                            // and IdentityRevalidatingAuthenticationStateProvider
+builder.Services.AddMartenIdentityBlazor(options =>
+{
+    // Required outside Development — see "Public base URI for account mail links" below.
+    options.PublicBaseUri = new Uri("https://id.example.com/");
+});
 builder.Services.AddRadzenComponents();
 ```
+
+`AddMartenIdentityBlazor` also registers `CascadingAuthenticationState` and
+`IdentityRevalidatingAuthenticationStateProvider`.
+
+### Public base URI for account mail links
+
+Account mail links — password reset, email confirmation, invitation acceptance — are built
+from `MartenIdentityBlazorOptions.PublicBaseUri`, **not** from the Blazor circuit's base URI.
+In an interactive Server circuit the base URI is supplied by the client on `StartCircuit` and
+is not validated against the request host, so building a mailed link from it would let an
+attacker open a circuit with a forged origin, trigger a password reset for a known address,
+and have the genuine mail carry a link pointing at their own host.
+
+- Set `PublicBaseUri` to the application's public origin (an absolute URI; a trailing slash is
+  recommended).
+- It is **required outside the Development environment**: the host fails to start when it is
+  unset or non-absolute (fail closed).
+- In Development an unset value only logs a warning and links fall back to the circuit base URI
+  so local runs keep working.
 
 ### 2. Map endpoints
 

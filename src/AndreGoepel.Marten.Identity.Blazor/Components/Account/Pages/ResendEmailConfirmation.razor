@@ -7,7 +7,7 @@
 
 @inject UserManager<User> UserManager
 @inject IEmailSender<User> EmailSender
-@inject NavigationManager NavigationManager
+@inject AccountLinkBuilder AccountLinks
 @inject NotificationService NotificationService
 
 <AppPageTitle Title="@T("ResendEmailConfirmation.PageTitle")" />
@@ -68,8 +68,8 @@
             var userId = await UserManager.GetUserIdAsync(user);
             var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);
             code = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(code));
-            var callbackUrl = NavigationManager.GetUriWithQueryParameters(
-                NavigationManager.ToAbsoluteUri("Account/ConfirmEmail").AbsoluteUri,
+            var callbackUrl = AccountLinks.BuildLink(
+                "Account/ConfirmEmail",
                 new Dictionary<string, object?> { ["userId"] = userId, ["code"] = code });
             await EmailSender.SendConfirmationLinkAsync(user, model.Email, HtmlEncoder.Default.Encode(callbackUrl));
 

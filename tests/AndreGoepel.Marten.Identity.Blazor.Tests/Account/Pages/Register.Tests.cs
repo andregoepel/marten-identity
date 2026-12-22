@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
@@ -61,6 +62,7 @@ public class RegisterTests : BunitContext
         Services.AddSingleton(Substitute.For<ILogger<Register>>());
         Services.AddSingleton(new NotificationService());
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
+        Services.AddAccountLinkBuilder();
 
         return (Render<Register>(), emailSender);
     }
@@ -110,9 +112,17 @@ public class RegisterTests : BunitContext
         await SubmitAsync(cut);
 
         // Assert
+        // The confirmation link is built from the configured public origin, not the circuit base.
         await email
             .Received(1)
-            .SendConfirmationLinkAsync(Arg.Any<User>(), "alice@example.com", Arg.Any<string>());
+            .SendConfirmationLinkAsync(
+                Arg.Any<User>(),
+                "alice@example.com",
+                Arg.Is<string>(link =>
+                    link.StartsWith(AccountLinkTestSupport.PublicOrigin)
+                    && link.Contains("Account/ConfirmEmail")
+                )
+            );
         Assert.Contains("Account/RegisterConfirmation", Nav.Uri);
     }
 

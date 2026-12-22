@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -37,6 +38,7 @@ public class ForgotPasswordTests : BunitContext
         Services.AddSingleton(um);
         Services.AddSingleton(emailSender);
         Services.AddSingleton(new NotificationService());
+        Services.AddAccountLinkBuilder();
         return (Render<ForgotPassword>(), emailSender);
     }
 
@@ -118,9 +120,17 @@ public class ForgotPasswordTests : BunitContext
         await SubmitAsync(cut);
 
         // Assert
+        // The reset link is built from the configured public origin, not the circuit base URI.
         await email
             .Received(1)
-            .SendPasswordResetLinkAsync(user, "alice@example.com", Arg.Any<string>());
+            .SendPasswordResetLinkAsync(
+                user,
+                "alice@example.com",
+                Arg.Is<string>(link =>
+                    link.StartsWith(AccountLinkTestSupport.PublicOrigin)
+                    && link.Contains("Account/ResetPassword")
+                )
+            );
         Assert.Contains("Account/ForgotPasswordConfirmation", Nav.Uri);
     }
 }

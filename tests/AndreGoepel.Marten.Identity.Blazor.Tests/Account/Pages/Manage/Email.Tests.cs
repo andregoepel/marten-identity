@@ -24,6 +24,7 @@ public sealed class EmailTests : BunitContext
     {
         var um = this.UseSignedInUser(user);
         Services.AddSingleton(_sender);
+        Services.AddAccountLinkBuilder();
         if (user is not null)
         {
             um.GetEmailAsync(user).Returns(user.Email);
@@ -92,7 +93,10 @@ public sealed class EmailTests : BunitContext
             .SendConfirmationLinkAsync(
                 _user,
                 "new@example.com",
-                Arg.Is<string>(link => link.Contains("ConfirmEmailChange"))
+                Arg.Is<string>(link =>
+                    link.StartsWith(AccountLinkTestSupport.PublicOrigin)
+                    && link.Contains("Account/ConfirmEmailChange")
+                )
             );
         Assert.Contains(this.Notifications().Messages, m =>
             m.Severity == NotificationSeverity.Success
@@ -132,7 +136,10 @@ public sealed class EmailTests : BunitContext
             .SendConfirmationLinkAsync(
                 _user,
                 "alice@example.com",
-                Arg.Is<string>(link => link.Contains("ConfirmEmail"))
+                Arg.Is<string>(link =>
+                    link.StartsWith(AccountLinkTestSupport.PublicOrigin)
+                    && link.Contains("Account/ConfirmEmail")
+                )
             );
         Assert.Contains(this.Notifications().Messages, m =>
             m.Severity == NotificationSeverity.Success
