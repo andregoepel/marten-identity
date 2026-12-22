@@ -791,12 +791,15 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task RestoreAsync_AfterDelete_PreservesSecurityStamp()
+    public async Task RestoreAsync_AfterDelete_IssuesFreshSecurityStamp()
     {
+        // A restored account must come back with a NEW security stamp, never the one it carried
+        // before deletion: reviving the old stamp would revalidate any auth cookie captured
+        // while the account was live, re-granting a session the deletion was meant to end (MID-1).
         // Arrange
         var store = UserStoreTestHelpers.BuildStore(fixture.Store);
         var user = UserStoreTestHelpers.NewUser();
-        await store.SetSecurityStampAsync(user, "stamp-restore", Ct);
+        await store.SetSecurityStampAsync(user, "stamp-before-delete", Ct);
         await store.CreateAsync(user, Ct);
         var loaded = await store.FindByIdAsync(user.Id, Ct);
         await store.DeleteAsync(loaded!, Ct);
@@ -806,7 +809,9 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
 
         // Assert
         var reloaded = await store.FindByIdAsync(user.Id, Ct);
-        Assert.Equal("stamp-restore", await store.GetSecurityStampAsync(reloaded!, Ct));
+        var restoredStamp = await store.GetSecurityStampAsync(reloaded!, Ct);
+        Assert.False(string.IsNullOrEmpty(restoredStamp));
+        Assert.NotEqual("stamp-before-delete", restoredStamp);
     }
 
     [Fact]
@@ -930,6 +935,93 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         Assert.False(persisted!.Deleted);
         Assert.Equal("changed@example.com", persisted.Email);
         Assert.Equal("changed-hash", persisted.PasswordHash);
+    }
+
+    [Fact]
+    public async Task DeleteAsync_RotatesSecurityStamp_ToInvalidateExistingSessions()
+    {
+        // A deleted user's live auth cookies must stop validating at once: the stamp the cookie
+        // carries is rotated as part of the deletion, so the next revalidation rejects it — a
+        // deleted account keeps no session, and a deleted admin keeps no authority (MID-1).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.SetSecurityStampAsync(user, "stamp-before-delete", Ct);
+        await store.CreateAsync(user, Ct);
+
+        // Act
+        await store.DeleteAsync(user, Ct);
+
+        // Assert — the stored (soft-deleted) stamp differs from the one cookies were issued against.
+        await using var session = fixture.Store.QuerySession();
+        var persisted = await session.LoadAsync<User>(user.UserId.Value, Ct);
+        Assert.True(persisted!.Deleted);
+        Assert.False(string.IsNullOrEmpty(persisted.SecurityStamp));
+        Assert.NotEqual("stamp-before-delete", persisted.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task FindByIdAsync_DeletedUser_ReturnsNull()
+    {
+        // Circuit revalidation resolves the principal through UserManager.GetUserAsync →
+        // FindByIdAsync; a soft-deleted account must look up as "no such user" so the session is
+        // torn down rather than kept alive until the cookie expires (MID-1).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await store.DeleteAsync(user, Ct);
+
+        // Act
+        var found = await store.FindByIdAsync(user.Id, Ct);
+
+        // Assert
+        Assert.Null(found);
+    }
+
+    [Fact]
+    public async Task FindByPasskeyIdAsync_DeletedUser_ReturnsNull()
+    {
+        // UserDeleted does not clear stored passkeys, so without the !Deleted guard a deleted
+        // account would stay passkey-findable — and could still authenticate by passkey (MID-1).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await store.AddOrUpdatePasskeyAsync(user, TestPasskey([1, 2, 3, 4]), Ct);
+        await store.DeleteAsync(user, Ct);
+
+        // Act
+        var found = await store.FindByPasskeyIdAsync([1, 2, 3, 4], Ct);
+
+        // Assert
+        Assert.Null(found);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_StaleSnapshotFromBeforeDeletion_IsRejected()
+    {
+        // The P1-C resurrection vector: an admin holding a pre-deletion snapshot saves an
+        // unrelated edit after the account was deleted. Without the guard the diff re-emits the
+        // masked name/email/password and clears Deleted, silently resurrecting the user (MID-2).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        var staleSnapshot = await store.FindByIdAsync(user.Id, Ct); // captured while still live
+        await store.DeleteAsync(user, Ct);
+
+        // Act — the stale snapshot tries to persist a profile change.
+        staleSnapshot!.PhoneNumber = "+49 555 0000";
+        var result = await store.UpdateAsync(staleSnapshot, Ct);
+
+        // Assert — rejected, and the account stays deleted (masked).
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Code == "ConcurrencyFailure");
+        await using var session = fixture.Store.QuerySession();
+        var persisted = await session.LoadAsync<User>(user.UserId.Value, Ct);
+        Assert.True(persisted!.Deleted);
+        Assert.Null(persisted.Email);
     }
 
     #endregion

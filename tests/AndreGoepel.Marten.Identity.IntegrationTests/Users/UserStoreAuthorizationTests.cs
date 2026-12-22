@@ -158,10 +158,54 @@ public sealed class UserStoreAuthorizationTests(MartenFixture fixture) : IAsyncL
         await adminStore.DeleteAsync(toDelete!, Ct);
 
         var (store, _) = BuildEnforcing(UserId.New());
-        var user = await store.FindByIdAsync(target.ToString(), Ct);
 
-        // Act
-        var result = await store.RestoreAsync(user!, Ct);
+        // Act — a non-admin attempts to restore the now-deleted account. Reuse the snapshot
+        // captured before deletion, since FindByIdAsync no longer resolves deleted users (MID-1).
+        var result = await store.RestoreAsync(toDelete!, Ct);
+
+        // Assert
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Code == "NotAuthorized");
+    }
+
+    [Fact]
+    public async Task IsCurrentUserAdministratorAsync_DeletedAdministrator_LosesAuthority()
+    {
+        // MID-1: deleting an administrator must revoke their authority immediately. The
+        // historical role assignment still resolves in the projection, so the authorizer must
+        // additionally reject a caller whose own account has been deleted.
+        // Arrange — a non-root admin (root is non-deletable), granted Administrator as system.
+        await SeedRoleAsync("Administrator");
+        var adminUser = await SeedUserAsync("admin@example.com");
+        await AssignRoleAsSystemAsync(adminUser, "ADMINISTRATOR");
+        var (store, authorizer) = BuildEnforcing(adminUser);
+        Assert.True(await authorizer.IsCurrentUserAdministratorAsync(Ct)); // sanity: has authority
+
+        var self = await store.FindByIdAsync(adminUser.ToString(), Ct);
+        await store.DeleteAsync(self!, Ct); // self-delete is permitted
+
+        // Act — the same, now-deleted admin re-checks their authority.
+        var stillAdmin = await authorizer.IsCurrentUserAdministratorAsync(Ct);
+
+        // Assert
+        Assert.False(stillAdmin);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_DeletedAdministratorActor_IsRefused()
+    {
+        // MID-1 end-to-end: once an administrator is deleted they lose admin authority, so an
+        // admin-only operation refuses them — they cannot even restore their own account.
+        // Arrange
+        await SeedRoleAsync("Administrator");
+        var adminUser = await SeedUserAsync("admin@example.com");
+        await AssignRoleAsSystemAsync(adminUser, "ADMINISTRATOR");
+        var (store, _) = BuildEnforcing(adminUser);
+        var selfSnapshot = await store.FindByIdAsync(adminUser.ToString(), Ct); // captured while live
+        await store.DeleteAsync(selfSnapshot!, Ct);
+
+        // Act — the now-deleted admin tries to restore their own account.
+        var result = await store.RestoreAsync(selfSnapshot!, Ct);
 
         // Assert
         Assert.False(result.Succeeded);
