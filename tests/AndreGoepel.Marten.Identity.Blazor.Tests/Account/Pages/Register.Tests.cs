@@ -148,6 +148,9 @@ public class RegisterTests : BunitContext
         // Assert
         var message = Assert.Single(Notifications.Messages);
         Assert.Equal(NotificationSeverity.Error, message.Severity);
+        // A password-policy rejection describes the submitted input, not account existence, and is
+        // a legitimate-user mistake — it is surfaced but never counted toward the throttle.
+        _limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
     }
 
     [Fact]
@@ -179,6 +182,8 @@ public class RegisterTests : BunitContext
         await email
             .DidNotReceive()
             .SendConfirmationLinkAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>());
+        // A duplicate is the one outcome that signals probing, so it counts toward the throttle.
+        _limiter.Received(1).RegisterFailure(Arg.Any<LoginAttemptKey>());
     }
 
     [Fact]
@@ -244,5 +249,8 @@ public class RegisterTests : BunitContext
 
         // Assert
         _limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
+        // A genuine sign-up must not count toward the throttle, so a burst of real registrations
+        // from one address (e.g. many users behind a single NAT) is never blocked.
+        _limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
     }
 }
