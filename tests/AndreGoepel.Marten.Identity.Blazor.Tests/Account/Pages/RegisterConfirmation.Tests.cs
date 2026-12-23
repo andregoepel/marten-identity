@@ -3,7 +3,6 @@ using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
@@ -45,7 +44,7 @@ public class RegisterConfirmationTests : BunitContext
             + (email is not null ? $"?Email={Uri.EscapeDataString(email)}" : "");
         nav.NavigateTo(url);
 
-        return Render<RegisterConfirmation>(p => p.AddCascadingValue(new DefaultHttpContext()));
+        return Render<RegisterConfirmation>();
     }
 
     #endregion
@@ -65,60 +64,34 @@ public class RegisterConfirmationTests : BunitContext
 
     #endregion
 
-    #region User found
+    #region Uniform response (no account enumeration, MIB-8)
 
-    [Fact]
-    public void RegisterConfirmation_UserFound_ShowsConfirmationMessage()
+    [Theory]
+    [InlineData("alice@example.com")]
+    [InlineData("unknown@example.com")]
+    public void RegisterConfirmation_WithAnyEmail_ShowsGenericConfirmationMessage(string email)
     {
-        // Arrange
-        var user = new User { UserId = UserId.New(), UserName = "alice@example.com" };
-        var userManager = BuildUserManager();
-        userManager.FindByEmailAsync("alice@example.com").Returns(Task.FromResult<User?>(user));
-
         // Arrange / Act
-        var cut = Render(userManager, email: "alice@example.com");
+        var cut = Render(BuildUserManager(), email: email);
 
         // Assert
+        // The page says the same thing whether or not the address is registered.
         Assert.Contains("check your email", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
-    #endregion
-
-    #region User not found
-
     [Fact]
-    public void RegisterConfirmation_UserNotFound_ShowsErrorMessage()
+    public async Task RegisterConfirmation_WithEmail_DoesNotLookUpTheAccount()
     {
         // Arrange
         var userManager = BuildUserManager();
-        userManager.FindByEmailAsync(Arg.Any<string>()).Returns(Task.FromResult<User?>(null));
-
-        // Arrange / Act
-        var cut = Render(userManager, email: "unknown@example.com");
-
-        // Assert
-        Assert.Contains("Error finding user", cut.Markup);
-    }
-
-    [Fact]
-    public void RegisterConfirmation_UserNotFound_Sets404StatusCode()
-    {
-        // Arrange
-        var userManager = BuildUserManager();
-        userManager.FindByEmailAsync(Arg.Any<string>()).Returns(Task.FromResult<User?>(null));
-
-        this.UseLooseJSInterop();
-        Services.AddSingleton(userManager);
-        Services.AddIdentityFeatureProvider();
-        var nav = Services.GetRequiredService<NavigationManager>();
-        nav.NavigateTo("/Account/RegisterConfirmation?Email=unknown%40example.com");
-        var httpContext = new DefaultHttpContext();
 
         // Act
-        Render<RegisterConfirmation>(p => p.AddCascadingValue(httpContext));
+        Render(userManager, email: "unknown@example.com");
 
         // Assert
-        Assert.Equal(StatusCodes.Status404NotFound, httpContext.Response.StatusCode);
+        // Looking the address up and reacting to the result is precisely what would let
+        // a caller tell a registered address from an unregistered one.
+        await userManager.DidNotReceive().FindByEmailAsync(Arg.Any<string>());
     }
 
     #endregion

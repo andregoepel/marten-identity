@@ -184,108 +184,112 @@ public static class IdentityComponentsEndpointRouteBuilderExtensions
             }
         );
 
-        manageGroup.MapPost(
-            "/ResetAuthenticator/ConfirmReset",
-            async (
-                HttpContext context,
-                [FromServices] UserManager<User> userManager,
-                [FromServices] SignInManager<User> signInManager
-            ) =>
-            {
-                var user = await userManager.GetUserAsync(context.User);
-                if (user is null)
+        manageGroup
+            .MapPost(
+                "/ResetAuthenticator/ConfirmReset",
+                async (
+                    HttpContext context,
+                    [FromServices] UserManager<User> userManager,
+                    [FromServices] SignInManager<User> signInManager
+                ) =>
                 {
-                    return Results.NotFound(
-                        $"Unable to load user with ID '{userManager.GetUserId(context.User)}'."
-                    );
-                }
-
-                await userManager.SetTwoFactorEnabledAsync(user, false);
-                await userManager.ResetAuthenticatorKeyAsync(user);
-                var userId = await userManager.GetUserIdAsync(user);
-                if (resetAuthenticatorLogger.IsEnabled(LogLevel.Information))
-                    resetAuthenticatorLogger.LogInformation(
-                        "User with ID '{UserId}' has reset their authentication app key.",
-                        userId
-                    );
-
-                await signInManager.RefreshSignInAsync(user);
-
-                return TypedResults.LocalRedirect("~/Account/Manage/EnableAuthenticator");
-            }
-        );
-
-        manageGroup.MapPost(
-            "/DownloadPersonalData",
-            async (
-                HttpContext context,
-                [FromServices] UserManager<User> userManager,
-                [FromServices] AuthenticationStateProvider authenticationStateProvider
-            ) =>
-            {
-                var user = await userManager.GetUserAsync(context.User);
-                if (user is null)
-                {
-                    return Results.NotFound(
-                        $"Unable to load user with ID '{userManager.GetUserId(context.User)}'."
-                    );
-                }
-
-                var userId = await userManager.GetUserIdAsync(user);
-                if (downloadLogger.IsEnabled(LogLevel.Information))
-                    downloadLogger.LogInformation(
-                        "User with ID '{UserId}' asked for their personal data.",
-                        userId
-                    );
-
-                // Only include personal data for download
-                var personalData = new Dictionary<string, string>();
-                var personalDataProps = typeof(User)
-                    .GetProperties()
-                    .Where(prop => Attribute.IsDefined(prop, typeof(PersonalDataAttribute)));
-                foreach (var p in personalDataProps)
-                {
-                    personalData.Add(p.Name, p.GetValue(user)?.ToString() ?? "null");
-                }
-
-                // Only enumerate external logins when the store supports them. The
-                // Marten-backed UserStore does not implement IUserLoginStore<TUser>
-                // (no external/OAuth providers), so GetLoginsAsync would otherwise
-                // throw NotSupportedException and break the whole data export.
-                if (userManager.SupportsUserLogin)
-                {
-                    var logins = await userManager.GetLoginsAsync(user);
-                    foreach (var l in logins)
+                    var user = await userManager.GetUserAsync(context.User);
+                    if (user is null)
                     {
-                        personalData.Add(
-                            $"{l.LoginProvider} external login provider key",
-                            l.ProviderKey
+                        return Results.NotFound(
+                            $"Unable to load user with ID '{userManager.GetUserId(context.User)}'."
                         );
                     }
+
+                    await userManager.SetTwoFactorEnabledAsync(user, false);
+                    await userManager.ResetAuthenticatorKeyAsync(user);
+                    var userId = await userManager.GetUserIdAsync(user);
+                    if (resetAuthenticatorLogger.IsEnabled(LogLevel.Information))
+                        resetAuthenticatorLogger.LogInformation(
+                            "User with ID '{UserId}' has reset their authentication app key.",
+                            userId
+                        );
+
+                    await signInManager.RefreshSignInAsync(user);
+
+                    return TypedResults.LocalRedirect("~/Account/Manage/EnableAuthenticator");
                 }
+            )
+            .AddEndpointFilter<ValidateAntiforgeryEndpointFilter>();
 
-                // Never export the authenticator key: it is a live, reusable TOTP
-                // seed. Bundling it into an unencrypted file users routinely email to
-                // themselves or sync to the cloud turns a privacy feature into a
-                // credential-leak vector (#17, GDPR Art. 32). Export a non-reusable
-                // status indicator instead.
-                personalData.Add(
-                    "Two-factor authentication",
-                    await userManager.GetTwoFactorEnabledAsync(user) ? "enabled" : "disabled"
-                );
-                var fileBytes = JsonSerializer.SerializeToUtf8Bytes(personalData);
+        manageGroup
+            .MapPost(
+                "/DownloadPersonalData",
+                async (
+                    HttpContext context,
+                    [FromServices] UserManager<User> userManager,
+                    [FromServices] AuthenticationStateProvider authenticationStateProvider
+                ) =>
+                {
+                    var user = await userManager.GetUserAsync(context.User);
+                    if (user is null)
+                    {
+                        return Results.NotFound(
+                            $"Unable to load user with ID '{userManager.GetUserId(context.User)}'."
+                        );
+                    }
 
-                context.Response.Headers.TryAdd(
-                    "Content-Disposition",
-                    "attachment; filename=PersonalData.json"
-                );
-                return TypedResults.File(
-                    fileBytes,
-                    contentType: "application/json",
-                    fileDownloadName: "PersonalData.json"
-                );
-            }
-        );
+                    var userId = await userManager.GetUserIdAsync(user);
+                    if (downloadLogger.IsEnabled(LogLevel.Information))
+                        downloadLogger.LogInformation(
+                            "User with ID '{UserId}' asked for their personal data.",
+                            userId
+                        );
+
+                    // Only include personal data for download
+                    var personalData = new Dictionary<string, string>();
+                    var personalDataProps = typeof(User)
+                        .GetProperties()
+                        .Where(prop => Attribute.IsDefined(prop, typeof(PersonalDataAttribute)));
+                    foreach (var p in personalDataProps)
+                    {
+                        personalData.Add(p.Name, p.GetValue(user)?.ToString() ?? "null");
+                    }
+
+                    // Only enumerate external logins when the store supports them. The
+                    // Marten-backed UserStore does not implement IUserLoginStore<TUser>
+                    // (no external/OAuth providers), so GetLoginsAsync would otherwise
+                    // throw NotSupportedException and break the whole data export.
+                    if (userManager.SupportsUserLogin)
+                    {
+                        var logins = await userManager.GetLoginsAsync(user);
+                        foreach (var l in logins)
+                        {
+                            personalData.Add(
+                                $"{l.LoginProvider} external login provider key",
+                                l.ProviderKey
+                            );
+                        }
+                    }
+
+                    // Never export the authenticator key: it is a live, reusable TOTP
+                    // seed. Bundling it into an unencrypted file users routinely email to
+                    // themselves or sync to the cloud turns a privacy feature into a
+                    // credential-leak vector (#17, GDPR Art. 32). Export a non-reusable
+                    // status indicator instead.
+                    personalData.Add(
+                        "Two-factor authentication",
+                        await userManager.GetTwoFactorEnabledAsync(user) ? "enabled" : "disabled"
+                    );
+                    var fileBytes = JsonSerializer.SerializeToUtf8Bytes(personalData);
+
+                    context.Response.Headers.TryAdd(
+                        "Content-Disposition",
+                        "attachment; filename=PersonalData.json"
+                    );
+                    return TypedResults.File(
+                        fileBytes,
+                        contentType: "application/json",
+                        fileDownloadName: "PersonalData.json"
+                    );
+                }
+            )
+            .AddEndpointFilter<ValidateAntiforgeryEndpointFilter>();
 
         return accountGroup;
     }

@@ -29,14 +29,16 @@ public class RegisterLocalizationTests : BunitContext
         // directly instead of their Description, and IdentityError does not override
         // ToString() — so the notification showed the bare type name. No test asserted on the
         // text before, only that a notification fired, so it went unnoticed.
+        // A non-duplicate error is used on purpose: duplicate-account errors are now suppressed
+        // to avoid revealing which addresses are registered (MIB-8).
         var (cut, _) = Render(um =>
             um.CreateAsync(Arg.Any<User>(), Arg.Any<string>())
                 .Returns(
                     IdentityResult.Failed(
                         new IdentityError
                         {
-                            Code = "DuplicateUserName",
-                            Description = "Email 'alice@example.com' is already taken.",
+                            Code = "PasswordTooShort",
+                            Description = "Passwords must be at least 12 characters.",
                         }
                     )
                 )
@@ -47,7 +49,7 @@ public class RegisterLocalizationTests : BunitContext
 
         // Assert
         var message = Assert.Single(Notifications.Messages);
-        Assert.Contains("Email 'alice@example.com' is already taken.", message.Detail);
+        Assert.Contains("Passwords must be at least 12 characters.", message.Detail);
         Assert.DoesNotContain("IdentityError", message.Detail);
     }
 

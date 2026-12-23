@@ -2,7 +2,6 @@
 @attribute [AllowAnonymous]
 @inherits IdentityLocalizedComponentBase
 
-@inject UserManager<User> UserManager
 @inject NavigationManager NavigationManager
 
 <AppPageTitle Title="@T("RegisterConfirmation.PageTitle")" />
@@ -15,18 +14,11 @@
 
             <RadzenText TextStyle="TextStyle.H3" TagName="TagName.H1">@T("RegisterConfirmation.Heading")</RadzenText>
 
-            @if (_error is not null)
-            {
-                <RadzenAlert AlertStyle="AlertStyle.Danger" Shade="Shade.Lighter" Variant="Variant.Flat" AllowClose="false">
-                    @_error
-                </RadzenAlert>
-            }
-            else
-            {
-                <RadzenAlert AlertStyle="AlertStyle.Info" Shade="Shade.Lighter" Variant="Variant.Flat" AllowClose="false">
-                    @T("RegisterConfirmation.Detail")
-                </RadzenAlert>
-            }
+            @* The message is identical whether or not the address is registered: a
+               per-address response here would let anyone enumerate accounts (MIB-8). *@
+            <RadzenAlert AlertStyle="AlertStyle.Info" Shade="Shade.Lighter" Variant="Variant.Flat" AllowClose="false">
+                @T("RegisterConfirmation.Detail")
+            </RadzenAlert>
 
             <RadzenButton Text="@T("RegisterConfirmation.BackToLogin")"
                           ButtonStyle="ButtonStyle.Primary"
@@ -37,27 +29,14 @@
 </div>
 
 @code {
-    private string? _error;
-
-    [CascadingParameter]
-    private HttpContext HttpContext { get; set; } = default!;
-
     [SupplyParameterFromQuery]
     private string? Email { get; set; }
 
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         if (Email is null)
         {
             NavigationManager.NavigateTo("/");
-            return;
-        }
-
-        var user = await UserManager.FindByEmailAsync(Email);
-        if (user is null)
-        {
-            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
-            _error = T("RegisterConfirmation.UserNotFoundError");
         }
     }
 

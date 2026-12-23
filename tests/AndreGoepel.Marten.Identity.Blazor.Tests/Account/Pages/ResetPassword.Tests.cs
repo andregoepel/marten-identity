@@ -156,14 +156,21 @@ public class ResetPasswordTests : BunitContext
     }
 
     [Fact]
-    public async Task Submit_ResetFails_ShowsErrors()
+    public async Task Submit_ResetFailsWithInvalidToken_NavigatesToConfirmationWithoutRevealing()
     {
         // Arrange
+        // An existing address with a bad/expired token must be indistinguishable from an
+        // unknown address, which already redirects to the confirmation page (MIB-8). An
+        // inline error here would otherwise confirm the account exists.
         var um = BuildUserManager();
         var user = new User { Email = "alice@example.com" };
         um.FindByEmailAsync("alice@example.com").Returns(user);
         um.ResetPasswordAsync(user, Arg.Any<string>(), Arg.Any<string>())
-            .Returns(IdentityResult.Failed(new IdentityError { Description = "token expired" }));
+            .Returns(
+                IdentityResult.Failed(
+                    new IdentityError { Code = "InvalidToken", Description = "token expired" }
+                )
+            );
         var cut = Render(um, code: "valid-reset-token");
 
         // Act
@@ -171,7 +178,36 @@ public class ResetPasswordTests : BunitContext
 
         // Assert
         var notifications = Services.GetRequiredService<NotificationService>();
-        Assert.Contains(notifications.Messages, m => m.Detail == "token expired");
+        Assert.Empty(notifications.Messages);
+        Assert.EndsWith(
+            "/Account/ResetPasswordConfirmation",
+            Services.GetRequiredService<NavigationManager>().Uri
+        );
+    }
+
+    [Fact]
+    public async Task Submit_ResetFailsWithPasswordPolicy_ShowsErrors()
+    {
+        // Arrange
+        // Password-policy errors describe the submitted password, not whether the account
+        // exists, so they are surfaced to help a legitimate reset succeed.
+        var um = BuildUserManager();
+        var user = new User { Email = "alice@example.com" };
+        um.FindByEmailAsync("alice@example.com").Returns(user);
+        um.ResetPasswordAsync(user, Arg.Any<string>(), Arg.Any<string>())
+            .Returns(
+                IdentityResult.Failed(
+                    new IdentityError { Code = "PasswordTooShort", Description = "too short" }
+                )
+            );
+        var cut = Render(um, code: "valid-reset-token");
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        var notifications = Services.GetRequiredService<NotificationService>();
+        Assert.Contains(notifications.Messages, m => m.Detail == "too short");
     }
 
     #endregion
