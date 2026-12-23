@@ -68,6 +68,19 @@ public class LoginWith2FaTests : BunitContext
         Assert.Empty(Notifications.Messages);
     }
 
+    [Fact]
+    public void LoginWith2fa_WithErrorThrottled_ShowsThrottleNotification()
+    {
+        // The limiter redirects back with error=throttled when two-factor attempts are
+        // throttled (MID-7); the page surfaces a generic, non-enumerating message.
+        // Arrange / Act
+        Render(error: "throttled");
+
+        // Assert
+        var message = Assert.Single(Notifications.Messages);
+        Assert.Equal(NotificationSeverity.Error, message.Severity);
+    }
+
     #endregion
 
     #region Rendering

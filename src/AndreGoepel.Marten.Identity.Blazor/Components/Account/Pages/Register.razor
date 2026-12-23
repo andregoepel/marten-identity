@@ -14,6 +14,8 @@
 @inject NotificationService NotificationService
 @inject LoginTokenProtector LoginTokens
 @inject IIdentityFeatureProvider Features
+@inject ILoginAttemptLimiter LoginAttemptLimiter
+@inject IClientAddressAccessor ClientAddress
 
 <AppPageTitle Title="@T("Register.PageTitle")" />
 
@@ -92,6 +94,23 @@
             return;
         }
 
+        var attemptKey = new LoginAttemptKey(
+            ClientAddress.GetClientAddress(),
+            LoginAttemptKeys.NormalizeAccount(model.Email)
+        );
+
+        // Throttle registration probing (per address, and per address+email for repeated probes
+        // of one address). When blocked, behave exactly like the duplicate-account and success
+        // paths so the throttle cannot be used to enumerate accounts (MIB-8). Only a duplicate —
+        // the one outcome that signals probing — counts toward the limit (below); genuine sign-ups
+        // and password-policy rejections do not, so a burst of real registrations from one address
+        // (e.g. many users behind a single NAT) is never throttled.
+        if (LoginAttemptLimiter.Check(attemptKey).IsBlocked)
+        {
+            NavigateToRegisterConfirmation(model.Email);
+            return;
+        }
+
         var user = new User();
 
         await UserStore.SetUserNameAsync(user, model.Email, CancellationToken.None);
@@ -107,6 +126,7 @@
             // input, not account existence, so they are surfaced.
             if (result.Errors.Any() && result.Errors.All(IsDuplicateAccountError))
             {
+                LoginAttemptLimiter.RegisterFailure(attemptKey);
                 NavigateToRegisterConfirmation(model.Email);
                 return;
             }
@@ -121,6 +141,7 @@
         }
 
         Logger.LogInformation("User created a new account with password.");
+        LoginAttemptLimiter.RegisterSuccess(attemptKey);
 
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);

@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
@@ -147,6 +148,7 @@ public class LoginFormLocalizationTests : BunitContext
         Services.AddSingleton(Substitute.For<ILogger<Login>>());
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddSingleton<IPasswordHasher<User>>(new PasswordHasher<User>());
+        Services.AddLoginThrottling();
         return (Render<LoginForm>(), um);
     }
 

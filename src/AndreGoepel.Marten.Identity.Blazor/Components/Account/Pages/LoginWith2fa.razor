@@ -73,6 +73,10 @@
         {
             NotificationService.Notify(NotificationSeverity.Error, T("LoginWith2fa.ErrorTitle"), T("LoginWith2fa.InvalidCode"));
         }
+        else if (Error == "throttled")
+        {
+            NotificationService.Notify(NotificationSeverity.Error, T("LoginWith2fa.ErrorTitle"), T("LoginWith2fa.TooManyAttempts"));
+        }
     }
 
     private async Task OnSubmitAsync(InputModel model)

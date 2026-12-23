@@ -1,5 +1,6 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
 using AndreGoepel.Marten.Identity.Blazor.Features;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
@@ -85,6 +86,8 @@ public class LoginTests : BunitContext
         Services.AddSingleton(new NotificationService());
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddSingleton<IIdentityFeatureProvider>(new StubProvider(flags));
+
+        Services.AddLoginThrottling();
 
         return Render<Login>();
     }

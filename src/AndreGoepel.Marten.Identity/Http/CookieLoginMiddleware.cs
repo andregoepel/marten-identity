@@ -1,3 +1,4 @@
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Http;
@@ -34,7 +35,7 @@ public sealed record RecoveryCodeLoginInfo(string Code, string? ReturnUrl);
 /// session fixation). The handle itself is opaque and strictly single-use.
 /// </para>
 /// </summary>
-public sealed class CookieLoginMiddleware(RequestDelegate next)
+public sealed class CookieLoginMiddleware(RequestDelegate next, ILoginAttemptLimiter attemptLimiter)
 {
     private const string DefaultRedirect = "/dashboard";
 
@@ -51,15 +52,30 @@ public sealed class CookieLoginMiddleware(RequestDelegate next)
             if (!TryBeginHandoff<RecoveryCodeLoginInfo>(context, tokens, out var info))
                 return;
 
+            // Throttle before verifying: the two-factor/recovery verification happens here (not in
+            // the circuit), so this is where the per-attempt limiter must gate it (CWE-307).
+            var key = await BuildTwoFactorKeyAsync(context, signinManager);
+            if (attemptLimiter.Check(key).IsBlocked)
+            {
+                context.Response.Redirect("/Account/LoginWithRecoveryCode?error=throttled");
+                return;
+            }
+
             var code = info.Code.Replace(" ", string.Empty);
             var result = await signinManager.TwoFactorRecoveryCodeSignInAsync(code);
 
             if (result.Succeeded)
+            {
+                attemptLimiter.RegisterSuccess(key);
                 context.Response.Redirect(LocalUrl.OrDefault(info.ReturnUrl, DefaultRedirect));
+            }
             else if (result.IsLockedOut)
                 context.Response.Redirect("/Account/Lockout");
             else
+            {
+                attemptLimiter.RegisterFailure(key);
                 context.Response.Redirect("/Account/LoginWithRecoveryCode?error=invalid");
+            }
             return;
         }
 
@@ -67,6 +83,13 @@ public sealed class CookieLoginMiddleware(RequestDelegate next)
         {
             if (!TryBeginHandoff<TwoFactorLoginInfo>(context, tokens, out var info))
                 return;
+
+            var key = await BuildTwoFactorKeyAsync(context, signinManager);
+            if (attemptLimiter.Check(key).IsBlocked)
+            {
+                context.Response.Redirect("/Account/LoginWith2fa?error=throttled");
+                return;
+            }
 
             var code = info.Code.Replace(" ", string.Empty).Replace("-", string.Empty);
             var result = await signinManager.TwoFactorAuthenticatorSignInAsync(
@@ -76,11 +99,17 @@ public sealed class CookieLoginMiddleware(RequestDelegate next)
             );
 
             if (result.Succeeded)
+            {
+                attemptLimiter.RegisterSuccess(key);
                 context.Response.Redirect(LocalUrl.OrDefault(info.ReturnUrl, DefaultRedirect));
+            }
             else if (result.IsLockedOut)
                 context.Response.Redirect("/Account/Lockout");
             else
+            {
+                attemptLimiter.RegisterFailure(key);
                 context.Response.Redirect("/Account/LoginWith2fa?error=invalid");
+            }
             return;
         }
 
@@ -115,6 +144,21 @@ public sealed class CookieLoginMiddleware(RequestDelegate next)
         }
 
         await next.Invoke(context);
+    }
+
+    /// <summary>
+    /// Builds the throttling key for the second-factor / recovery flow: the client address plus
+    /// the account awaiting its second factor (resolved from the two-factor cookie). Keyed by the
+    /// same normalized account as the password stage so both stages share one counter.
+    /// </summary>
+    private static async Task<LoginAttemptKey> BuildTwoFactorKeyAsync(
+        HttpContext context,
+        SignInManager<User> signinManager
+    )
+    {
+        var user = await signinManager.GetTwoFactorAuthenticationUserAsync();
+        var account = LoginAttemptKeys.NormalizeAccount(user?.Email ?? user?.UserName);
+        return new LoginAttemptKey(context.Connection.RemoteIpAddress?.ToString(), account);
     }
 
     /// <summary>

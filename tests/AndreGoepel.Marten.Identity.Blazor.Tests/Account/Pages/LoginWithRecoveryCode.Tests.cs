@@ -72,6 +72,19 @@ public class LoginWithRecoveryCodeTests : BunitContext
         Assert.Empty(Notifications.Messages);
     }
 
+    [Fact]
+    public void LoginWithRecoveryCode_WithErrorThrottled_ShowsThrottleNotification()
+    {
+        // The limiter redirects back with error=throttled when recovery-code attempts are
+        // throttled (MID-7); the page surfaces a generic, non-enumerating message.
+        // Arrange / Act
+        Render(error: "throttled");
+
+        // Assert
+        var message = Assert.Single(Notifications.Messages);
+        Assert.Equal(NotificationSeverity.Error, message.Severity);
+    }
+
     #endregion
 
     #region Rendering

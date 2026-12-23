@@ -62,6 +62,10 @@
         {
             NotificationService.Notify(NotificationSeverity.Error, T("LoginWithRecoveryCode.ErrorTitle"), T("LoginWithRecoveryCode.InvalidCode"));
         }
+        else if (Error == "throttled")
+        {
+            NotificationService.Notify(NotificationSeverity.Error, T("LoginWithRecoveryCode.ErrorTitle"), T("LoginWithRecoveryCode.TooManyAttempts"));
+        }
     }
 
     private async Task OnSubmitAsync(InputModel model)

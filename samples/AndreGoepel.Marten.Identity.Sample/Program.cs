@@ -5,6 +5,7 @@ using AndreGoepel.Marten.Identity.Blazor.Components.Account;
 using AndreGoepel.Marten.Identity.Blazor.Features;
 using AndreGoepel.Marten.Identity.Sample.Components;
 using AndreGoepel.Marten.Identity.Sample.Services;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using JasperFx;
 using Marten;
@@ -70,6 +71,12 @@ if (isE2E)
     builder.Services.AddSingleton<IEmailSender<User>>(sp =>
         sp.GetRequiredService<CapturingEmailSender>()
     );
+
+    // The browser suite drives every authentication flow from a single loopback address within a
+    // couple of minutes, which any per-address failed-attempt cap would trip mid-run. The limiter
+    // is covered by unit, bUnit and middleware tests; disabling it here lets the E2E flows exercise
+    // the app's own behaviour (Identity's account lockout included) without the throttle interfering.
+    builder.Services.Configure<LoginAttemptLimiterOptions>(options => options.Enabled = false);
 }
 else
 {

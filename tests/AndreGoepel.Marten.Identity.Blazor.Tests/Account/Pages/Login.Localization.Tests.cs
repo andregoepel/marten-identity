@@ -1,6 +1,7 @@
 using System.Globalization;
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
 using AndreGoepel.Marten.Identity.Blazor.Features;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
@@ -122,6 +123,8 @@ public class LoginLocalizationTests : BunitContext
         Services.AddSingleton<IIdentityFeatureProvider>(
             new StubProvider(new IdentityFeatureFlags())
         );
+
+        Services.AddLoginThrottling();
 
         return Render<Login>();
     }

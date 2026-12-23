@@ -212,10 +212,13 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CreateAsync_RootUser_DisablesLockout()
+    public async Task CreateAsync_RootUser_IsSubjectToLockout()
     {
-        // The first-run root admin must be exempt from lockout — otherwise a
-        // brute-force attempt would lock the only administrator out entirely.
+        // MID-7: the root admin must NOT be exempt from lockout. It is created with
+        // LockoutEnabled = true (honouring the host policy), the single flag that
+        // UserManager.IsLockedOutAsync gates on for BOTH the password and the TOTP/2FA
+        // sign-in paths. Lockout is temporary, so it self-heals and cannot permanently
+        // orphan administration.
         // Arrange
         var store = UserStoreTestHelpers.BuildStore(fixture.Store);
         var user = UserStoreTestHelpers.NewUser();
@@ -225,11 +228,33 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         await store.CreateAsync(user, Ct);
 
         // Assert
-        Assert.False(user.LockoutEnabled);
+        Assert.True(user.LockoutEnabled);
         await using var session = fixture.Store.QuerySession();
         var persisted = await session.LoadAsync<User>(user.UserId.Value, Ct);
         Assert.True(persisted!.RootUser);
-        Assert.False(persisted.LockoutEnabled);
+        Assert.True(persisted.LockoutEnabled);
+        Assert.True(await store.GetLockoutEnabledAsync(persisted, Ct));
+    }
+
+    [Fact]
+    public async Task CreateAsync_RootUser_FollowsAllowedForNewUsersPolicy()
+    {
+        // Root is no longer special-cased: when the host disables lockout for new users,
+        // root follows the same policy as any other account (no hidden exemption).
+        // Arrange
+        var options = new IdentityOptions();
+        options.Lockout.AllowedForNewUsers = false;
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store, identityOptions: options);
+        var user = UserStoreTestHelpers.NewUser();
+        user.RootUser = true;
+
+        // Act
+        await store.CreateAsync(user, Ct);
+
+        // Assert
+        await using var session = fixture.Store.QuerySession();
+        var persisted = await session.LoadAsync<User>(user.UserId.Value, Ct);
+        Assert.False(persisted!.LockoutEnabled);
     }
 
     [Fact]

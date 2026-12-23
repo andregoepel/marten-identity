@@ -1,5 +1,6 @@
 using System.Text;
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -96,6 +97,7 @@ public class ResetPasswordLocalizationTests : BunitContext
         this.UseLooseJSInterop();
         Services.AddSingleton(userManager);
         Services.AddSingleton(new NotificationService());
+        Services.AddLoginThrottling();
 
         var nav = Services.GetRequiredService<NavigationManager>();
         var url =

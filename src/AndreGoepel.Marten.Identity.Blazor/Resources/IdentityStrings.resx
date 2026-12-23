@@ -224,6 +224,10 @@
   <data name="LoginWith2fa.UseRecoveryCode" xml:space="preserve"><value><![CDATA[Use a recovery code instead]]></value></data>
   <data name="LoginWith2fa.ErrorTitle" xml:space="preserve"><value><![CDATA[2FA Error]]></value></data>
   <data name="LoginWith2fa.InvalidCode" xml:space="preserve"><value><![CDATA[Invalid authenticator code.]]></value></data>
+  <data name="LoginWith2fa.TooManyAttempts" xml:space="preserve">
+    <value><![CDATA[Too many attempts. Please wait a few minutes and try again.]]></value>
+    <comment>Shown when the login attempt limiter throttles two-factor verification. Deliberately generic — must not reveal whether the code or account is valid.</comment>
+  </data>
 
   <!-- LoginWithRecoveryCode.razor -->
   <data name="LoginWithRecoveryCode.PageTitle" xml:space="preserve"><value><![CDATA[Recovery code verification]]></value></data>
@@ -237,6 +241,10 @@
   <data name="LoginWithRecoveryCode.UseAuthenticatorCode" xml:space="preserve"><value><![CDATA[Use an authenticator code instead]]></value></data>
   <data name="LoginWithRecoveryCode.ErrorTitle" xml:space="preserve"><value><![CDATA[Recovery Code Error]]></value></data>
   <data name="LoginWithRecoveryCode.InvalidCode" xml:space="preserve"><value><![CDATA[Invalid recovery code entered.]]></value></data>
+  <data name="LoginWithRecoveryCode.TooManyAttempts" xml:space="preserve">
+    <value><![CDATA[Too many attempts. Please wait a few minutes and try again.]]></value>
+    <comment>Shown when the login attempt limiter throttles recovery-code verification. Deliberately generic — must not reveal whether the code or account is valid.</comment>
+  </data>
 
   <!-- RegisterConfirmation.razor -->
   <data name="RegisterConfirmation.PageTitle" xml:space="preserve"><value><![CDATA[Register confirmation]]></value></data>
