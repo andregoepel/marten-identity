@@ -211,6 +211,10 @@ public sealed class EventMaskingTests(MartenFixture fixture) : IAsyncLifetime
             typeof(DeletabilityChanged),
             typeof(RoleAssigned),
             typeof(RoleUnassigned),
+            // Removal events carry no payload beyond ids/timestamps — the value is gone, not
+            // scrubbed — so there is nothing to mask (MID-9).
+            typeof(PasswordRemoved),
+            typeof(PhoneNumberRemoved),
         ];
 
         foreach (var eventType in eventTypes)
