@@ -1,5 +1,7 @@
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Authentication;
@@ -43,6 +45,8 @@ public class LoginFormTests : BunitContext
             Substitute.For<IUserConfirmation<User>>()
         );
 
+    private ILoginAttemptLimiter _limiter = default!;
+
     private (IRenderedComponent<LoginForm> Cut, UserManager<User> Um) Render(
         Action<UserManager<User>, SignInManager<User>>? configure = null
     )
@@ -57,6 +61,7 @@ public class LoginFormTests : BunitContext
         Services.AddSingleton(Substitute.For<ILogger<Login>>());
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddSingleton<IPasswordHasher<User>>(new PasswordHasher<User>());
+        _limiter = Services.AddLoginThrottling(clientAddress: "203.0.113.5");
         var cut = Render<LoginForm>();
         return (cut, um);
     }
@@ -179,5 +184,69 @@ public class LoginFormTests : BunitContext
 
         // and the handle never appears in the URL
         Assert.DoesNotContain("token=", Nav.Uri);
+    }
+
+    [Fact]
+    public async Task Submit_WrongPassword_RegistersFailureWithLimiter()
+    {
+        // Arrange
+        var user = new User { Email = "alice@example.com" };
+        var (cut, _) = Render(
+            (um, sm) =>
+            {
+                um.FindByEmailAsync(Arg.Any<string>()).Returns(user);
+                sm.CanSignInAsync(user).Returns(true);
+                um.IsLockedOutAsync(user).Returns(false);
+                um.CheckPasswordAsync(user, Arg.Any<string>()).Returns(false);
+            }
+        );
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        _limiter.Received(1).RegisterFailure(Arg.Any<LoginAttemptKey>());
+        _limiter.DidNotReceive().RegisterSuccess(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task Submit_ValidCreds_RegistersSuccessWithLimiter()
+    {
+        // Arrange
+        var user = new User { Email = "alice@example.com" };
+        var (cut, _) = Render(
+            (um, sm) =>
+            {
+                um.FindByEmailAsync(Arg.Any<string>()).Returns(user);
+                sm.CanSignInAsync(user).Returns(true);
+                um.IsLockedOutAsync(user).Returns(false);
+                um.CheckPasswordAsync(user, Arg.Any<string>()).Returns(true);
+            }
+        );
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        _limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task Submit_WhenThrottled_ShowsGenericErrorAndNeverTouchesStore()
+    {
+        // Arrange — the limiter reports the attempt as blocked before any store lookup.
+        var (cut, um) = Render();
+        _limiter.Block();
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert — same generic error as every other failure (non-enumerating), no store hit,
+        // and no sign-in handoff produced.
+        Assert.Single(Notifications.Messages);
+        Assert.Equal(NotificationSeverity.Error, Notifications.Messages[0].Severity);
+        await um.DidNotReceive().FindByEmailAsync(Arg.Any<string>());
+        _limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
+        Assert.Empty(cut.FindAll("input[name=token]"));
     }
 }

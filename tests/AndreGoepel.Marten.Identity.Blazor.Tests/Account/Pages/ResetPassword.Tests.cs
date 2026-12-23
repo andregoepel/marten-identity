@@ -1,5 +1,7 @@
 using System.Text;
 using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
+using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Components;
@@ -34,11 +36,14 @@ public class ResetPasswordTests : BunitContext
     private static string Encode(string token) =>
         WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
 
+    private ILoginAttemptLimiter _limiter = default!;
+
     private IRenderedComponent<ResetPassword> Render(UserManager<User> userManager, string? code)
     {
         this.UseLooseJSInterop();
         Services.AddSingleton(userManager);
         Services.AddSingleton(new NotificationService());
+        _limiter = Services.AddLoginThrottling();
 
         var nav = Services.GetRequiredService<NavigationManager>();
         var url =
@@ -208,6 +213,47 @@ public class ResetPasswordTests : BunitContext
         // Assert
         var notifications = Services.GetRequiredService<NotificationService>();
         Assert.Contains(notifications.Messages, m => m.Detail == "too short");
+    }
+
+    [Fact]
+    public async Task Submit_WhenThrottled_NavigatesToConfirmationWithoutResetting()
+    {
+        // Arrange — the limiter blocks the reset submission.
+        var um = BuildUserManager();
+        var user = new User { Email = "alice@example.com" };
+        um.FindByEmailAsync("alice@example.com").Returns(user);
+        var cut = Render(um, code: "valid-reset-token");
+        _limiter.Block();
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert — same confirmation page as the unknown-address path, no reset attempted, no
+        // enumeration oracle (MIB-8).
+        await um.DidNotReceiveWithAnyArgs().ResetPasswordAsync(default!, default!, default!);
+        Assert.Empty(Services.GetRequiredService<NotificationService>().Messages);
+        Assert.EndsWith(
+            "/Account/ResetPasswordConfirmation",
+            Services.GetRequiredService<NavigationManager>().Uri
+        );
+    }
+
+    [Fact]
+    public async Task Submit_ResetSucceeds_RegistersSuccessWithLimiter()
+    {
+        // Arrange
+        var um = BuildUserManager();
+        var user = new User { Email = "alice@example.com" };
+        um.FindByEmailAsync("alice@example.com").Returns(user);
+        um.ResetPasswordAsync(user, "valid-reset-token", NewPassword)
+            .Returns(IdentityResult.Success);
+        var cut = Render(um, code: "valid-reset-token");
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        _limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
     }
 
     #endregion

@@ -1,4 +1,5 @@
 using AndreGoepel.Marten.Identity.Http;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -65,7 +66,10 @@ public class CookieLoginMiddlewareTests
         return context;
     }
 
-    private static CookieLoginMiddleware BuildMiddleware() => new(_ => Task.CompletedTask);
+    // The limiter defaults to a non-throttling NSubstitute (Check returns default =
+    // not-blocked), so the sign-in path tests are unaffected; throttling tests pass a real one.
+    private static CookieLoginMiddleware BuildMiddleware(ILoginAttemptLimiter? limiter = null) =>
+        new(_ => Task.CompletedTask, limiter ?? Substitute.For<ILoginAttemptLimiter>());
 
     private static string RedirectLocation(DefaultHttpContext context) =>
         context.Response.Headers.Location.ToString();
@@ -525,6 +529,152 @@ public class CookieLoginMiddlewareTests
 
     #endregion
 
+    #region Attempt throttling (MID-7)
+
+    [Fact]
+    public async Task Login2fa_LimiterBlocks_RedirectsThrottledWithoutVerifying()
+    {
+        // Arrange
+        var token = Tokens.Protect(new TwoFactorLoginInfo("123456", false, false, null));
+        var signInManager = BuildSignInManager();
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        limiter
+            .Check(Arg.Any<LoginAttemptKey>())
+            .Returns(new LoginAttemptResult(true, TimeSpan.FromMinutes(5)));
+        var context = BuildContext("/login2fa", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert — throttled before the code is ever checked
+        Assert.Equal("/Account/LoginWith2fa?error=throttled", RedirectLocation(context));
+        await signInManager
+            .DidNotReceive()
+            .TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>());
+    }
+
+    [Fact]
+    public async Task Login2fa_Failure_RegistersFailure()
+    {
+        // Arrange
+        var token = Tokens.Protect(new TwoFactorLoginInfo("wrong", false, false, null));
+        var signInManager = BuildSignInManager();
+        signInManager
+            .TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>())
+            .Returns(Task.FromResult(SignInResult.Failed));
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        var context = BuildContext("/login2fa", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        limiter.Received(1).RegisterFailure(Arg.Any<LoginAttemptKey>());
+        limiter.DidNotReceive().RegisterSuccess(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task Login2fa_Success_RegistersSuccess()
+    {
+        // Arrange
+        var token = Tokens.Protect(new TwoFactorLoginInfo("123456", false, false, null));
+        var signInManager = BuildSignInManager();
+        signInManager
+            .TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>())
+            .Returns(Task.FromResult(SignInResult.Success));
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        var context = BuildContext("/login2fa", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
+        limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task Login2fa_LockedOut_DoesNotRegisterFailure()
+    {
+        // A framework lockout is already the account-level throttle — don't also count it,
+        // which would stack the application limiter's backoff on top.
+        // Arrange
+        var token = Tokens.Protect(new TwoFactorLoginInfo("123456", false, false, null));
+        var signInManager = BuildSignInManager();
+        signInManager
+            .TwoFactorAuthenticatorSignInAsync(Arg.Any<string>(), Arg.Any<bool>(), Arg.Any<bool>())
+            .Returns(Task.FromResult(SignInResult.LockedOut));
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        var context = BuildContext("/login2fa", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        Assert.Equal("/Account/Lockout", RedirectLocation(context));
+        limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task LoginRecovery_LimiterBlocks_RedirectsThrottledWithoutVerifying()
+    {
+        // Arrange
+        var token = Tokens.Protect(new RecoveryCodeLoginInfo("ABCDE-FGHIJ", null));
+        var signInManager = BuildSignInManager();
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        limiter
+            .Check(Arg.Any<LoginAttemptKey>())
+            .Returns(new LoginAttemptResult(true, TimeSpan.FromMinutes(5)));
+        var context = BuildContext("/loginrecovery", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        Assert.Equal("/Account/LoginWithRecoveryCode?error=throttled", RedirectLocation(context));
+        await signInManager.DidNotReceive().TwoFactorRecoveryCodeSignInAsync(Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task LoginRecovery_Failure_RegistersFailure()
+    {
+        // Arrange
+        var token = Tokens.Protect(new RecoveryCodeLoginInfo("wrong", null));
+        var signInManager = BuildSignInManager();
+        signInManager
+            .TwoFactorRecoveryCodeSignInAsync(Arg.Any<string>())
+            .Returns(Task.FromResult(SignInResult.Failed));
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        var context = BuildContext("/loginrecovery", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        limiter.Received(1).RegisterFailure(Arg.Any<LoginAttemptKey>());
+    }
+
+    [Fact]
+    public async Task LoginRecovery_Success_RegistersSuccess()
+    {
+        // Arrange
+        var token = Tokens.Protect(new RecoveryCodeLoginInfo("ABCDE-FGHIJ", null));
+        var signInManager = BuildSignInManager();
+        signInManager
+            .TwoFactorRecoveryCodeSignInAsync(Arg.Any<string>())
+            .Returns(Task.FromResult(SignInResult.Success));
+        var limiter = Substitute.For<ILoginAttemptLimiter>();
+        var context = BuildContext("/loginrecovery", token);
+
+        // Act
+        await BuildMiddleware(limiter).Invoke(context, signInManager, Tokens);
+
+        // Assert
+        limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
+    }
+
+    #endregion
+
     #region Transport security (#40)
 
     [Theory]
@@ -730,11 +880,14 @@ public class CookieLoginMiddlewareTests
     {
         // Arrange
         var nextInvoked = false;
-        var middleware = new CookieLoginMiddleware(_ =>
-        {
-            nextInvoked = true;
-            return Task.CompletedTask;
-        });
+        var middleware = new CookieLoginMiddleware(
+            _ =>
+            {
+                nextInvoked = true;
+                return Task.CompletedTask;
+            },
+            Substitute.For<ILoginAttemptLimiter>()
+        );
         var context = new DefaultHttpContext();
         context.Request.Path = "/some-other-path";
 

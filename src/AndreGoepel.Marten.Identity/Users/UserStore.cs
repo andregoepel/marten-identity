@@ -214,10 +214,13 @@ public class UserStore<TUser>(
             // Enable lockout for newly created accounts so that brute-force
             // protection (SignInManager's lockoutOnFailure) actually engages.
             // Honour the host's policy via Lockout.AllowedForNewUsers.
-            // The root user (created during first-run setup) is exempt: locking
-            // it out would lock the only administrator out of the application.
-            user.LockoutEnabled =
-                !user.RootUser && identityOptions.Value.Lockout.AllowedForNewUsers;
+            // The root user is NOT exempt (MID-7): exempting it left the single most
+            // privileged account the one account that could never be locked out, so
+            // brute force against it — on both the password and the TOTP/2FA paths,
+            // which share UserManager.IsLockedOutAsync — was unthrottled. Lockout is
+            // temporary (Lockout.DefaultLockoutTimeSpan), so it self-heals and cannot
+            // permanently orphan administration.
+            user.LockoutEnabled = identityOptions.Value.Lockout.AllowedForNewUsers;
 
             // Domain-layer invariant (#41): the root user must be non-deletable so it can
             // never be removed (which would orphan administration). User.Deletable defaults

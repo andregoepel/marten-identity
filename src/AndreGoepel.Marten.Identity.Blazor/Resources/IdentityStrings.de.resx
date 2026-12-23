@@ -191,6 +191,10 @@
   <data name="LoginWith2fa.UseRecoveryCode" xml:space="preserve"><value><![CDATA[Stattdessen einen Wiederherstellungscode verwenden]]></value></data>
   <data name="LoginWith2fa.ErrorTitle" xml:space="preserve"><value><![CDATA[2FA-Fehler]]></value></data>
   <data name="LoginWith2fa.InvalidCode" xml:space="preserve"><value><![CDATA[Ungültiger Authenticator-Code.]]></value></data>
+  <data name="LoginWith2fa.TooManyAttempts" xml:space="preserve">
+    <value><![CDATA[Zu viele Versuche. Bitte warten Sie einige Minuten und versuchen Sie es erneut.]]></value>
+    <comment>Shown when the login attempt limiter throttles two-factor verification. Deliberately generic — must not reveal whether the code or account is valid.</comment>
+  </data>
 
   <!-- LoginWithRecoveryCode.razor -->
   <data name="LoginWithRecoveryCode.PageTitle" xml:space="preserve"><value><![CDATA[Überprüfung des Wiederherstellungscodes]]></value></data>
@@ -204,6 +208,10 @@
   <data name="LoginWithRecoveryCode.UseAuthenticatorCode" xml:space="preserve"><value><![CDATA[Stattdessen einen Authenticator-Code verwenden]]></value></data>
   <data name="LoginWithRecoveryCode.ErrorTitle" xml:space="preserve"><value><![CDATA[Fehler beim Wiederherstellungscode]]></value></data>
   <data name="LoginWithRecoveryCode.InvalidCode" xml:space="preserve"><value><![CDATA[Ungültiger Wiederherstellungscode eingegeben.]]></value></data>
+  <data name="LoginWithRecoveryCode.TooManyAttempts" xml:space="preserve">
+    <value><![CDATA[Zu viele Versuche. Bitte warten Sie einige Minuten und versuchen Sie es erneut.]]></value>
+    <comment>Shown when the login attempt limiter throttles recovery-code verification. Deliberately generic — must not reveal whether the code or account is valid.</comment>
+  </data>
 
   <!-- RegisterConfirmation.razor -->
   <data name="RegisterConfirmation.PageTitle" xml:space="preserve"><value><![CDATA[Registrierungsbestätigung]]></value></data>

@@ -14,6 +14,8 @@
 @inject NotificationService NotificationService
 @inject LoginTokenProtector LoginTokens
 @inject IIdentityFeatureProvider Features
+@inject ILoginAttemptLimiter LoginAttemptLimiter
+@inject IClientAddressAccessor ClientAddress
 
 <AppPageTitle Title="@T("Register.PageTitle")" />
 
@@ -92,6 +94,21 @@
             return;
         }
 
+        var attemptKey = new LoginAttemptKey(
+            ClientAddress.GetClientAddress(),
+            LoginAttemptKeys.NormalizeAccount(model.Email)
+        );
+
+        // Throttle registration submissions (per address, and per address+email for repeated
+        // probes of one address). When blocked, behave exactly like the duplicate-account and
+        // success paths so the throttle cannot be used to enumerate accounts (MIB-8).
+        if (LoginAttemptLimiter.Check(attemptKey).IsBlocked)
+        {
+            NavigateToRegisterConfirmation(model.Email);
+            return;
+        }
+        LoginAttemptLimiter.RegisterFailure(attemptKey);
+
         var user = new User();
 
         await UserStore.SetUserNameAsync(user, model.Email, CancellationToken.None);
@@ -121,6 +138,7 @@
         }
 
         Logger.LogInformation("User created a new account with password.");
+        LoginAttemptLimiter.RegisterSuccess(attemptKey);
 
         var userId = await UserManager.GetUserIdAsync(user);
         var code = await UserManager.GenerateEmailConfirmationTokenAsync(user);

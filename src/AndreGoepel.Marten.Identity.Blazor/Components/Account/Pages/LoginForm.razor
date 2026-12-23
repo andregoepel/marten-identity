@@ -6,6 +6,8 @@
 @inject NavigationManager NavigationManager
 @inject NotificationService NotificationService
 @inject LoginTokenProtector LoginTokens
+@inject ILoginAttemptLimiter LoginAttemptLimiter
+@inject IClientAddressAccessor ClientAddress
 
 <RadzenTemplateForm TItem="InputModel" Data="@Input" Submit="@LoginUser" id="login-form">
     <RadzenStack Gap="1.25rem">
@@ -55,6 +57,20 @@
 
     private async Task LoginUser(InputModel model)
     {
+        var attemptKey = new LoginAttemptKey(
+            ClientAddress.GetClientAddress(),
+            LoginAttemptKeys.NormalizeAccount(model.Email)
+        );
+
+        // Throttle before touching the store (CWE-307). The response is the same generic message
+        // used for every other failure below, so a throttled attempt is indistinguishable from a
+        // wrong password and never reveals whether the account exists (CWE-208).
+        if (LoginAttemptLimiter.Check(attemptKey).IsBlocked)
+        {
+            NotificationService.Notify(NotificationSeverity.Error, T("LoginForm.LoginErrorTitle"), T("LoginForm.InvalidLoginAttempt"));
+            return;
+        }
+
         var user = await UserManager.FindByEmailAsync(model.Email);
 
         if (user is null)
@@ -64,12 +80,14 @@
             // (user enumeration, CWE-208). The uniform message already hides it in the
             // response body; this closes the timing side channel.
             _ = PasswordHasher.HashPassword(new User(), model.Password);
+            LoginAttemptLimiter.RegisterFailure(attemptKey);
             NotificationService.Notify(NotificationSeverity.Error, T("LoginForm.LoginErrorTitle"), T("LoginForm.InvalidLoginAttempt"));
             return;
         }
 
         if (!await SignInManager.CanSignInAsync(user))
         {
+            LoginAttemptLimiter.RegisterFailure(attemptKey);
             NotificationService.Notify(NotificationSeverity.Error, T("LoginForm.LoginErrorTitle"), T("LoginForm.InvalidLoginAttempt"));
             return;
         }
@@ -84,9 +102,12 @@
         if (!await UserManager.CheckPasswordAsync(user, model.Password))
         {
             await UserManager.AccessFailedAsync(user);
+            LoginAttemptLimiter.RegisterFailure(attemptKey);
             NotificationService.Notify(NotificationSeverity.Error, T("LoginForm.LoginErrorTitle"), T("LoginForm.InvalidLoginAttempt"));
             return;
         }
+
+        LoginAttemptLimiter.RegisterSuccess(attemptKey);
 
         // SignInHandoff POSTs this handle to the cookie-sign-in middleware (body, not URL).
         _handle = LoginTokens.Protect(

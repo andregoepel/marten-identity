@@ -151,6 +151,7 @@ public class RegisterLocalizationTests : BunitContext
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddAccountLinkBuilder();
         Services.AddIdentityFeatureProvider();
+        Services.AddLoginThrottling();
 
         return (Render<Register>(), emailSender);
     }

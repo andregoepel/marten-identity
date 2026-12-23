@@ -2,6 +2,7 @@ using AndreGoepel.Marten.Identity.Blazor.Components.Account.Pages;
 using AndreGoepel.Marten.Identity.Blazor.Features;
 using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Http;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Users;
 using Bunit;
 using Microsoft.AspNetCore.Authentication;
@@ -20,6 +21,8 @@ namespace AndreGoepel.Marten.Identity.Blazor.Tests.Account.Pages;
 public class RegisterTests : BunitContext
 {
     #region Helpers
+
+    private ILoginAttemptLimiter _limiter = default!;
 
     private (IRenderedComponent<Register> Cut, IEmailSender<User> Email) Render(
         Action<UserManager<User>>? configure = null,
@@ -66,6 +69,7 @@ public class RegisterTests : BunitContext
         Services.AddSingleton(new LoginTokenProtector(DataProtectionProvider.Create("Tests")));
         Services.AddAccountLinkBuilder();
         Services.AddIdentityFeatureProvider(features);
+        _limiter = Services.AddLoginThrottling();
 
         return (Render<Register>(), emailSender);
     }
@@ -199,5 +203,46 @@ public class RegisterTests : BunitContext
             .DidNotReceive()
             .SendConfirmationLinkAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>());
         Assert.Contains("Account/Login", Nav.Uri);
+    }
+
+    [Fact]
+    public async Task Submit_WhenThrottled_CreatesNothingAndStaysNonEnumerating()
+    {
+        // Arrange — the limiter blocks the submission.
+        var (cut, email) = Render(um =>
+            um.CreateAsync(Arg.Any<User>(), Arg.Any<string>()).Returns(IdentityResult.Success)
+        );
+        var um = Services.GetRequiredService<UserManager<User>>();
+        _limiter.Block();
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert — identical to the duplicate/success path: confirmation page, no error, no
+        // account created, no mail sent (the throttle must not be an enumeration oracle, MIB-8).
+        Assert.Empty(Notifications.Messages);
+        Assert.Contains("Account/RegisterConfirmation", Nav.Uri);
+        await um.DidNotReceive().CreateAsync(Arg.Any<User>(), Arg.Any<string>());
+        await email
+            .DidNotReceive()
+            .SendConfirmationLinkAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>());
+    }
+
+    [Fact]
+    public async Task Submit_SuccessfulCreate_RegistersSuccessWithLimiter()
+    {
+        // Arrange
+        var (cut, _) = Render(um =>
+        {
+            um.CreateAsync(Arg.Any<User>(), Arg.Any<string>()).Returns(IdentityResult.Success);
+            um.GetUserIdAsync(Arg.Any<User>()).Returns("uid");
+            um.GenerateEmailConfirmationTokenAsync(Arg.Any<User>()).Returns("token");
+        });
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        _limiter.Received(1).RegisterSuccess(Arg.Any<LoginAttemptKey>());
     }
 }

@@ -1,6 +1,7 @@
 using AndreGoepel.Marten.Configuration;
 using AndreGoepel.Marten.Identity.Http;
 using AndreGoepel.Marten.Identity.Roles;
+using AndreGoepel.Marten.Identity.Security;
 using AndreGoepel.Marten.Identity.Services;
 using AndreGoepel.Marten.Identity.Settings;
 using AndreGoepel.Marten.Identity.UserRoles;
@@ -10,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Quartz;
 
 namespace AndreGoepel.Marten.Identity;
@@ -91,6 +93,16 @@ public static class Initialization
         services.AddScoped<UserInvitationService>();
         services.AddSingleton<LoginTokenProtector>();
         services.AddMartenConfiguration();
+
+        // Application-level attempt throttling for the interactive auth flows (CWE-307). The
+        // circuit / middleware handoff bypasses HTTP rate-limiting middleware, so a brute-force
+        // attempt is otherwise unthrottled. The limiter is a process-wide singleton (shared state
+        // across requests and circuits); TryAdd lets a host swap in a distributed implementation.
+        services.AddHttpContextAccessor();
+        services.AddOptions<LoginAttemptLimiterOptions>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<ILoginAttemptLimiter, InMemoryLoginAttemptLimiter>();
+        services.TryAddScoped<IClientAddressAccessor, HttpContextClientAddressAccessor>();
 
         return services;
     }
