@@ -62,6 +62,12 @@ public static class Initialization
                 // integrators can still override it (#8, CWE-521).
                 options.Password.RequiredLength = 12;
 
+                // Require a unique email (MID-6). Identity defaults this to false, which — with
+                // the unique index on NormalizedEmail — lets the validator surface a friendly
+                // conflict before the store's DB constraint would reject it. Set before the host
+                // callback so integrators can still override it.
+                options.User.RequireUniqueEmail = true;
+
                 configureOptions?.Invoke(options);
             })
             .AddRoles<Role>()

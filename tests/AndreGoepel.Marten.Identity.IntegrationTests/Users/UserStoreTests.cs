@@ -1497,6 +1497,98 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
 
     #endregion
 
+    #region Unique identity (MID-6)
+
+    [Fact]
+    public async Task CreateAsync_DuplicateActiveEmail_IsRejected()
+    {
+        // MID-6: two active users must not share a normalized email. The unique index rejects the
+        // second write; the store surfaces a failed result instead of persisting a duplicate.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var first = UserStoreTestHelpers.NewUser("dup@example.com");
+        Assert.True((await store.CreateAsync(first, Ct)).Succeeded);
+
+        var second = UserStoreTestHelpers.NewUser("dup@example.com");
+        second.UserName = "someone-else"; // only the email collides
+
+        // Act
+        var result = await store.CreateAsync(second, Ct);
+
+        // Assert — the second user is not persisted.
+        Assert.False(result.Succeeded);
+        await using var session = fixture.Store.QuerySession();
+        Assert.Null(await session.LoadAsync<User>(second.UserId.Value, Ct));
+    }
+
+    [Fact]
+    public async Task CreateAsync_DuplicateActiveUserName_IsRejected()
+    {
+        // MID-6: two active users must not share a normalized user name.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var first = UserStoreTestHelpers.NewUser("alice@example.com");
+        Assert.True((await store.CreateAsync(first, Ct)).Succeeded);
+
+        var second = UserStoreTestHelpers.NewUser("bob@example.com");
+        second.UserName = first.UserName; // only the user name collides
+
+        // Act
+        var result = await store.CreateAsync(second, Ct);
+
+        // Assert
+        Assert.False(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task CreateAsync_DeletedUserFreesEmail_SameAddressCanBeReused()
+    {
+        // The unique index must not block reuse of a *deleted* user's address: UserDeleted masks
+        // the normalized fields to null, and Postgres treats nulls as distinct (MID-6).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var original = UserStoreTestHelpers.NewUser("shared@example.com");
+        await store.CreateAsync(original, Ct);
+        await store.DeleteAsync(original, Ct);
+
+        // Act — a fresh account reuses the now-freed address.
+        var replacement = UserStoreTestHelpers.NewUser("shared@example.com");
+        var result = await store.CreateAsync(replacement, Ct);
+
+        // Assert
+        Assert.True(result.Succeeded);
+    }
+
+    [Fact]
+    public async Task RestoreAsync_IdentityReusedWhileDeleted_IsRejectedAndStaysDeleted()
+    {
+        // MID-6 (runtime-verified in the audit): delete a user, recreate another with the same
+        // address while the slot is free, then try to restore — it must be refused rather than
+        // producing two active users with one identity.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var original = UserStoreTestHelpers.NewUser("shared@example.com");
+        await store.CreateAsync(original, Ct);
+        await store.DeleteAsync(original, Ct);
+        var replacement = UserStoreTestHelpers.NewUser("shared@example.com");
+        Assert.True((await store.CreateAsync(replacement, Ct)).Succeeded);
+
+        // Act
+        var result = await store.RestoreAsync(original, Ct);
+
+        // Assert — refused; original stays deleted, replacement untouched.
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Code == "ActiveIdentityConflict");
+        await using var session = fixture.Store.QuerySession();
+        var originalDoc = await session.LoadAsync<User>(original.UserId.Value, Ct);
+        Assert.True(originalDoc!.Deleted);
+        var replacementDoc = await session.LoadAsync<User>(replacement.UserId.Value, Ct);
+        Assert.False(replacementDoc!.Deleted);
+        Assert.Equal("shared@example.com", replacementDoc.Email);
+    }
+
+    #endregion
+
     #region Helpers
 
     // Fixed timestamp so two passkeys built from the same credential differ only by

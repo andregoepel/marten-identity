@@ -8,11 +8,17 @@ internal static class InitializationExtension
 {
     public static void InitializeUsersStore(this StoreOptions options)
     {
+        // Unique indexes on the normalized identity columns (MID-6). A soft-deleted user has its
+        // normalized name/email masked to null (see UserProjection.Apply(UserDeleted)), and
+        // Postgres treats nulls as distinct, so deleted users never collide — but two *active*
+        // users can no longer share a normalized name or email. This is the storage-level backstop
+        // behind RequireUniqueEmail and the RestoreAsync conflict check: without it, delete +
+        // recreate-with-the-same-address + restore yields two active users with the same identity.
         options
             .Schema.For<User>()
             .Identity(x => x.StreamId)
-            .Duplicate(x => x.NormalizedEmail)
-            .Duplicate(x => x.NormalizedUserName);
+            .Duplicate(x => x.NormalizedEmail, configure: index => index.IsUnique = true)
+            .Duplicate(x => x.NormalizedUserName, configure: index => index.IsUnique = true);
 
         options.Projections.Add<UserProjection>(ProjectionLifecycle.Inline);
 
