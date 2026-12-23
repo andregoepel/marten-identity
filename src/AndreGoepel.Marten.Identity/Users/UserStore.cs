@@ -89,6 +89,19 @@ public class UserStore<TUser>(
             }
         );
 
+    // Returned when a restore would re-introduce a second active user with an identity another
+    // account took over while this one was deleted (MID-6).
+    private static IdentityResult DuplicateActiveIdentity() =>
+        IdentityResult.Failed(
+            new IdentityError
+            {
+                Code = IdentityErrorCodes.ActiveIdentityConflict,
+                Description =
+                    "Another active user already uses this user name or email; "
+                    + "the account cannot be restored.",
+            }
+        );
+
     // An opaque, high-entropy token the auth cookie carries and revalidation compares on a
     // timer; rotating it to a fresh value invalidates every cookie issued against the old
     // one. Used when deleting a user (to end their sessions) and when restoring one (never
@@ -558,6 +571,20 @@ public class UserStore<TUser>(
                         cancellationToken
                     );
 
+                    // Refuse the restore if the identity was reused while this account was deleted
+                    // (MID-6). The unique index would reject the write anyway; checking here under
+                    // the lock turns a raw DB exception into a clean, typed conflict result.
+                    if (
+                        await HasActiveIdentityConflictAsync(
+                            session,
+                            userId,
+                            userName,
+                            email,
+                            cancellationToken
+                        )
+                    )
+                        return UserMutation.Fail(DuplicateActiveIdentity());
+
                     // The security stamp is deliberately NOT recovered: a restored account is
                     // issued a fresh stamp, so a cookie captured while it was live cannot be
                     // revalidated after restore (#69, MID-1).
@@ -669,6 +696,46 @@ public class UserStore<TUser>(
         }
 
         return (userName, email, passwordHash);
+    }
+
+    // True if some other active user already holds the normalized user name or email that a
+    // restore would re-activate — the identity was reused while this account was deleted (MID-6).
+    private static async Task<bool> HasActiveIdentityConflictAsync(
+        IDocumentSession session,
+        UserId userId,
+        string? userName,
+        string? email,
+        CancellationToken cancellationToken
+    )
+    {
+        var streamId = userId.Value;
+        var normalizedUserName = userName?.ToUpperInvariant();
+        var normalizedEmail = email?.ToUpperInvariant();
+
+        if (
+            normalizedUserName is not null
+            && await session
+                .Query<User>()
+                .AnyAsync(
+                    u =>
+                        !u.Deleted
+                        && u.StreamId != streamId
+                        && u.NormalizedUserName == normalizedUserName,
+                    cancellationToken
+                )
+        )
+            return true;
+
+        return normalizedEmail is not null
+            && await session
+                .Query<User>()
+                .AnyAsync(
+                    u =>
+                        !u.Deleted
+                        && u.StreamId != streamId
+                        && u.NormalizedEmail == normalizedEmail,
+                    cancellationToken
+                );
     }
 
     // A soft-deleted account must resolve to "no such user" when identity looks one up by id —

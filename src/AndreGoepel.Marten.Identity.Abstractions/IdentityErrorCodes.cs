@@ -37,6 +37,18 @@ public static class IdentityErrorCodes
     /// <remarks>The description embeds the address; a translation should take it as an argument.</remarks>
     public const string DuplicateEmail = nameof(DuplicateEmail);
 
+    /// <summary>
+    /// Restoring a soft-deleted user is refused because another active user already holds its
+    /// normalized user name or email — the slot was reused while it was deleted (MID-6).
+    /// </summary>
+    /// <remarks>
+    /// Deliberately not named <c>DuplicateUserName</c>/<c>DuplicateEmail</c>: ASP.NET's
+    /// <see cref="Microsoft.AspNetCore.Identity.IdentityErrorDescriber" /> owns those codes for the
+    /// create/update validation path, and this is a distinct restore-time conflict a UI may want to
+    /// message differently.
+    /// </remarks>
+    public const string ActiveIdentityConflict = nameof(ActiveIdentityConflict);
+
     /// <summary>The invitation being resent has already been accepted.</summary>
     public const string InvitationAlreadyAccepted = nameof(InvitationAlreadyAccepted);
 

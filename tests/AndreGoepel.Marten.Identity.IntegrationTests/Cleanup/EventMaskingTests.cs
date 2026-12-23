@@ -222,6 +222,12 @@ public sealed class EventMaskingTests(MartenFixture fixture) : IAsyncLifetime
             if (knownPiiFree.Contains(eventType))
                 continue;
 
+            // Each iteration fabricates a user whose identity fields all carry the same sentinel;
+            // with the unique index on NormalizedUserName/NormalizedEmail (MID-6) those would
+            // collide across iterations, so start each from a clean slate. (Real users have
+            // distinct identities, so the index is a no-op for them.)
+            await fixture.ResetAsync(Ct);
+
             // Act — build a minimal instance with every settable string/byte[] property filled
             // with a sentinel, append it, mask the stream, and check nothing survives.
             var userId = UserId.New();
