@@ -243,7 +243,6 @@
   <data name="RegisterConfirmation.Heading" xml:space="preserve"><value><![CDATA[Check your email]]></value></data>
   <data name="RegisterConfirmation.Detail" xml:space="preserve"><value><![CDATA[Please check your email to confirm your account.]]></value></data>
   <data name="RegisterConfirmation.BackToLogin" xml:space="preserve"><value><![CDATA[Back to login]]></value></data>
-  <data name="RegisterConfirmation.UserNotFoundError" xml:space="preserve"><value><![CDATA[Error finding user for the specified email.]]></value></data>
 
   <!-- ResendEmailConfirmation.razor -->
   <data name="ResendEmailConfirmation.PageTitle" xml:space="preserve"><value><![CDATA[Resend email confirmation]]></value></data>

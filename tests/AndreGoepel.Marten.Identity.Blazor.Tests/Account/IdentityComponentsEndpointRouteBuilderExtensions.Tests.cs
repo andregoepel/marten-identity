@@ -4,6 +4,7 @@ using System.Text.Json;
 using AndreGoepel.Marten.Identity.Blazor.Components.Account;
 using AndreGoepel.Marten.Identity.Blazor.Tests.TestSupport;
 using AndreGoepel.Marten.Identity.Users;
+using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Components.Authorization;
@@ -22,6 +23,7 @@ public sealed class IdentityComponentsEndpointRouteBuilderExtensionsTests : IAsy
     private readonly User _user = new() { Email = "alice@example.com", UserName = "alice" };
     private readonly UserManager<User> _userManager = AuthenticatedUserContext.BuildUserManager();
     private readonly SignInManager<User> _signInManager;
+    private readonly IAntiforgery _antiforgery = Substitute.For<IAntiforgery>();
     private readonly WebApplication _app;
 
     public IdentityComponentsEndpointRouteBuilderExtensionsTests()
@@ -40,6 +42,7 @@ public sealed class IdentityComponentsEndpointRouteBuilderExtensionsTests : IAsy
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton(_userManager);
         builder.Services.AddSingleton(_signInManager);
+        builder.Services.AddSingleton(_antiforgery);
         builder.Services.AddSingleton(Substitute.For<AuthenticationStateProvider>());
         _app = builder.Build();
         _app.MapAdditionalIdentityEndpoints();
@@ -323,5 +326,58 @@ public sealed class IdentityComponentsEndpointRouteBuilderExtensionsTests : IAsy
         Assert.Equal("application/json", context.Response.ContentType);
         Assert.Equal("enabled", data["Two-factor authentication"]);
         Assert.DoesNotContain("SECRETSEED", body, StringComparison.Ordinal);
+    }
+
+    private void AntiforgeryRejects() =>
+        _antiforgery
+            .ValidateRequestAsync(Arg.Any<HttpContext>())
+            .Returns(Task.FromException(new AntiforgeryValidationException("Missing token.")));
+
+    [Fact]
+    public async Task ResetAuthenticator_InvalidAntiforgeryToken_RejectsWithoutResetting()
+    {
+        // Arrange
+        UserIsResolved();
+        AntiforgeryRejects();
+
+        // Act
+        var context = await InvokeAsync("POST", "/Account/Manage/ResetAuthenticator/ConfirmReset");
+
+        // Assert
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        await _userManager
+            .DidNotReceive()
+            .SetTwoFactorEnabledAsync(Arg.Any<User>(), Arg.Any<bool>());
+        await _userManager.DidNotReceive().ResetAuthenticatorKeyAsync(Arg.Any<User>());
+    }
+
+    [Fact]
+    public async Task DownloadPersonalData_InvalidAntiforgeryToken_RejectsWithoutExporting()
+    {
+        // Arrange
+        UserIsResolved();
+        AntiforgeryRejects();
+
+        // Act
+        var context = await InvokeAsync("POST", "/Account/Manage/DownloadPersonalData");
+
+        // Assert
+        Assert.Equal(StatusCodes.Status400BadRequest, context.Response.StatusCode);
+        await _userManager.DidNotReceive().GetUserIdAsync(Arg.Any<User>());
+    }
+
+    [Fact]
+    public async Task DownloadPersonalData_ValidAntiforgeryToken_IsValidatedThenExports()
+    {
+        // Arrange
+        UserIsResolved();
+        _userManager.GetUserIdAsync(_user).Returns(_user.Id);
+
+        // Act
+        var context = await InvokeAsync("POST", "/Account/Manage/DownloadPersonalData");
+
+        // Assert
+        await _antiforgery.Received(1).ValidateRequestAsync(Arg.Any<HttpContext>());
+        Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
     }
 }

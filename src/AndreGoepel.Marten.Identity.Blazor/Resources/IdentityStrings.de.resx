@@ -210,7 +210,6 @@
   <data name="RegisterConfirmation.Heading" xml:space="preserve"><value><![CDATA[Prüfen Sie Ihre E-Mails]]></value></data>
   <data name="RegisterConfirmation.Detail" xml:space="preserve"><value><![CDATA[Bitte prüfen Sie Ihre E-Mails, um Ihr Konto zu bestätigen.]]></value></data>
   <data name="RegisterConfirmation.BackToLogin" xml:space="preserve"><value><![CDATA[Zurück zur Anmeldung]]></value></data>
-  <data name="RegisterConfirmation.UserNotFoundError" xml:space="preserve"><value><![CDATA[Fehler beim Suchen des Benutzers für die angegebene E-Mail-Adresse.]]></value></data>
 
   <!-- ResendEmailConfirmation.razor -->
   <data name="ResendEmailConfirmation.PageTitle" xml:space="preserve"><value><![CDATA[Bestätigungs-E-Mail erneut senden]]></value></data>

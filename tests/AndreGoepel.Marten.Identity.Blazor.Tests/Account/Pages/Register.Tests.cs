@@ -147,6 +147,37 @@ public class RegisterTests : BunitContext
     }
 
     [Fact]
+    public async Task Submit_DuplicateAddress_NavigatesToConfirmationWithoutRevealing()
+    {
+        // Arrange
+        // A duplicate email must look exactly like a fresh sign-up — same confirmation
+        // page, no error shown, and no confirmation link mailed to the existing account
+        // (account enumeration, MIB-8).
+        var (cut, email) = Render(um =>
+            um.CreateAsync(Arg.Any<User>(), Arg.Any<string>())
+                .Returns(
+                    IdentityResult.Failed(
+                        new IdentityError
+                        {
+                            Code = "DuplicateUserName",
+                            Description = "Username 'alice@example.com' is already taken.",
+                        }
+                    )
+                )
+        );
+
+        // Act
+        await SubmitAsync(cut);
+
+        // Assert
+        Assert.Empty(Notifications.Messages);
+        Assert.Contains("Account/RegisterConfirmation", Nav.Uri);
+        await email
+            .DidNotReceive()
+            .SendConfirmationLinkAsync(Arg.Any<User>(), Arg.Any<string>(), Arg.Any<string>());
+    }
+
+    [Fact]
     public async Task Submit_RegistrationDisabled_CreatesNoAccountAndRedirectsToLogin()
     {
         // Arrange

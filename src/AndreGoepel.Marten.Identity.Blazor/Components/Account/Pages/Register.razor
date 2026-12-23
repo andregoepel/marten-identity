@@ -101,6 +101,16 @@
 
         if (!result.Succeeded)
         {
+            // A duplicate address must not be distinguishable from a fresh sign-up
+            // (account enumeration, MIB-8): run the same confirmation flow and create
+            // nothing. Other failures (e.g. password policy) describe the submitted
+            // input, not account existence, so they are surfaced.
+            if (result.Errors.Any() && result.Errors.All(IsDuplicateAccountError))
+            {
+                NavigateToRegisterConfirmation(model.Email);
+                return;
+            }
+
             var reasons = string.Join(' ', result.Errors.Select(e => e.Description));
             NotificationService.Notify(
                 NotificationSeverity.Error,
@@ -123,10 +133,7 @@
 
         if (UserManager.Options.SignIn.RequireConfirmedAccount)
         {
-            var confirmUrl = NavigationManager.GetUriWithQueryParameters(
-                NavigationManager.ToAbsoluteUri("Account/RegisterConfirmation").AbsoluteUri,
-                new Dictionary<string, object?> { ["email"] = model.Email, ["returnUrl"] = ReturnUrl });
-            NavigationManager.NavigateTo(confirmUrl);
+            NavigateToRegisterConfirmation(model.Email);
         }
         else
         {
@@ -137,6 +144,21 @@
             );
         }
     }
+
+    private void NavigateToRegisterConfirmation(string email)
+    {
+        var confirmUrl = NavigationManager.GetUriWithQueryParameters(
+            NavigationManager.ToAbsoluteUri("Account/RegisterConfirmation").AbsoluteUri,
+            new Dictionary<string, object?> { ["email"] = email, ["returnUrl"] = ReturnUrl });
+        NavigationManager.NavigateTo(confirmUrl);
+    }
+
+    // CreateAsync runs the framework UserValidator, which reports a pre-existing account with
+    // IdentityErrorDescriber's "DuplicateUserName"/"DuplicateEmail" codes — the latter is the
+    // same code the Marten store surfaces as IdentityErrorCodes.DuplicateEmail. The username is
+    // the email here, so DuplicateUserName always fires; DuplicateEmail only when RequireUniqueEmail.
+    private static bool IsDuplicateAccountError(IdentityError error) =>
+        error.Code is "DuplicateUserName" or IdentityErrorCodes.DuplicateEmail;
 
     private IUserEmailStore<User> GetEmailStore()
     {
