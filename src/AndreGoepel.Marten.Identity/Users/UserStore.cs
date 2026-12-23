@@ -80,12 +80,65 @@ public class UserStore<TUser>(
             }
         );
 
+    private static IdentityResult NotDeletable() =>
+        IdentityResult.Failed(
+            new IdentityError
+            {
+                Code = IdentityErrorCodes.UserNotDeletable,
+                Description = "This user cannot be deleted.",
+            }
+        );
+
     // An opaque, high-entropy token the auth cookie carries and revalidation compares on a
     // timer; rotating it to a fresh value invalidates every cookie issued against the old
     // one. Used when deleting a user (to end their sessions) and when restoring one (never
     // revive a pre-deletion stamp) — see DeleteAsync/RestoreAsync (#69, MID-1).
     private static string GenerateSecurityStamp() =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(20));
+
+    // The outcome of a locked read-modify-write: either a failure to return verbatim, or the
+    // events to append. A no-op (no failure, no events) releases the lock without churning the
+    // stream, matching the UpdateAsync/PersistLockoutStateAsync pattern.
+    private readonly record struct UserMutation(
+        IdentityResult? Failure,
+        IReadOnlyList<object> Events
+    )
+    {
+        public static readonly UserMutation NoOp = new(null, []);
+
+        public static UserMutation Fail(IdentityResult failure) => new(failure, []);
+
+        public static UserMutation Append(params object[] events) => new(null, events);
+    }
+
+    // Serializes a read-modify-write on a user's stream: takes the exclusive stream lock, reloads
+    // the committed state under it, lets the caller decide what to append from that fresh state,
+    // then commits. Delete/restore/role/passkey writes previously appended off an unlocked, caller-
+    // supplied snapshot, so a concurrent change landing in between could be clobbered — the same
+    // accumulation race already closed on the lockout and generic-update paths (#22/#70, MID-5).
+    private async Task<IdentityResult> MutateUnderStreamLockAsync(
+        Guid streamId,
+        Func<IDocumentSession, User?, Task<UserMutation>> mutate,
+        CancellationToken cancellationToken
+    )
+    {
+        using var session = documentStore.LightweightSession();
+
+        await session.Events.AppendExclusive(streamId, cancellationToken);
+
+        var current = await session.LoadAsync<User>(streamId, cancellationToken);
+        var mutation = await mutate(session, current);
+
+        if (mutation.Failure is not null)
+            return mutation.Failure;
+
+        if (mutation.Events.Count == 0)
+            return IdentityResult.Success;
+
+        session.Events.Append(streamId, [.. mutation.Events]);
+        await session.SaveChangesAsync(cancellationToken);
+        return IdentityResult.Success;
+    }
 
     public IQueryable<TUser> Users => querySession.Query<TUser>();
 
@@ -339,11 +392,23 @@ public class UserStore<TUser>(
             if (changes.UserName)
                 events.Add(new UserNameChanged(userId, user.UserName) { ChangedBy = userId });
 
+            // A null value here is a genuine removal (e.g. UserManager.RemovePasswordAsync /
+            // clearing the phone number), not the "masked/unchanged" null the *Changed events
+            // ignore. Emit a dedicated removal event so the projection actually clears the field
+            // instead of silently keeping the old one (MID-9).
             if (changes.PhoneNumber)
-                events.Add(new PhoneNumberChanged(userId, user.PhoneNumber) { ChangedBy = userId });
+                events.Add(
+                    user.PhoneNumber is null
+                        ? new PhoneNumberRemoved(userId) { ChangedBy = userId }
+                        : new PhoneNumberChanged(userId, user.PhoneNumber) { ChangedBy = userId }
+                );
 
             if (changes.PasswordHash)
-                events.Add(new PasswordChanged(userId, user.PasswordHash) { ChangedBy = userId });
+                events.Add(
+                    user.PasswordHash is null
+                        ? new PasswordRemoved(userId) { ChangedBy = userId }
+                        : new PasswordChanged(userId, user.PasswordHash) { ChangedBy = userId }
+                );
 
             if (changes.SecurityStamp)
                 events.Add(
@@ -409,33 +474,36 @@ public class UserStore<TUser>(
                     "Deleting a user requires administrator authority or account ownership."
                 );
 
-            if (!user.Deletable)
-            {
-                return IdentityResult.Failed(
-                    new IdentityError
-                    {
-                        Code = IdentityErrorCodes.UserNotDeletable,
-                        Description = "This user cannot be deleted.",
-                    }
-                );
-            }
-
             var userId = UserId.Parse(user.Id);
 
-            using var session = documentStore.LightweightSession();
-
-            // Rotate the security stamp in the same append as the deletion so every auth
-            // cookie already issued to this account is rejected at the next revalidation.
-            // Without this a soft-deleted user keeps a live session — and, if they were an
-            // administrator, their admin authority — until the cookie would have expired on
-            // its own (#69, MID-1).
-            session.Events.Append(
+            // Serialize on the stream so the delete sees committed state and can't clobber a
+            // concurrent write (MID-5). The deletability verdict is taken from the reloaded
+            // state under the lock rather than the caller's (possibly stale) snapshot.
+            return await MutateUnderStreamLockAsync(
                 userId.Value,
-                new UserDeleted(userId),
-                new SecurityStampRotated(userId, GenerateSecurityStamp())
+                (_, current) =>
+                {
+                    // Already gone — idempotent success; never resurrect a phantom stream.
+                    if (current is null || current.Deleted)
+                        return Task.FromResult(UserMutation.NoOp);
+
+                    if (!current.Deletable)
+                        return Task.FromResult(UserMutation.Fail(NotDeletable()));
+
+                    // Rotate the security stamp in the same append as the deletion so every auth
+                    // cookie already issued to this account is rejected at the next revalidation.
+                    // Without this a soft-deleted user keeps a live session — and, if they were an
+                    // administrator, their admin authority — until the cookie would have expired on
+                    // its own (#69, MID-1).
+                    return Task.FromResult(
+                        UserMutation.Append(
+                            new UserDeleted(userId),
+                            new SecurityStampRotated(userId, GenerateSecurityStamp())
+                        )
+                    );
+                },
+                cancellationToken
             );
-            await session.SaveChangesAsync(cancellationToken);
-            return IdentityResult.Success;
         }
         catch (Exception ex)
         {
@@ -471,76 +539,40 @@ public class UserStore<TUser>(
                 );
 
             var userId = UserId.Parse(user.Id);
+            var restoredBy = await currentUserService.GetCurrentUserIdAsync(cancellationToken);
 
-            var stream = await querySession.Events.FetchStreamAsync(
+            // Serialize on the stream (MID-5): recover the pre-deletion values and append the
+            // restore under one exclusive lock so a concurrent delete/restore can't interleave.
+            return await MutateUnderStreamLockAsync(
                 userId.Value,
-                token: cancellationToken
+                async (session, current) =>
+                {
+                    // Nothing to restore — the account is absent or already active. Appending a
+                    // spurious UserRestored would bump versions and re-issue a stamp for nothing.
+                    if (current is null || !current.Deleted)
+                        return UserMutation.NoOp;
+
+                    var (userName, email, passwordHash) = await RecoverPreDeletionFieldsAsync(
+                        session,
+                        userId,
+                        cancellationToken
+                    );
+
+                    // The security stamp is deliberately NOT recovered: a restored account is
+                    // issued a fresh stamp, so a cookie captured while it was live cannot be
+                    // revalidated after restore (#69, MID-1).
+                    return UserMutation.Append(
+                        new UserRestored(userId, restoredBy)
+                        {
+                            UserName = userName,
+                            Email = email,
+                            PasswordHash = passwordHash,
+                            SecurityStamp = GenerateSecurityStamp(),
+                        }
+                    );
+                },
+                cancellationToken
             );
-
-            var deletionVersion = stream.LastOrDefault(e => e.Data is UserDeleted)?.Version
-                ?? stream.Count;
-
-            // Recover the account fields UserRestored carries by scanning the pre-deletion
-            // stream backwards for the most recent value of each, instead of replaying the
-            // full projection through a hand-maintained switch over every event type that has
-            // ever touched the stream. That switch was a silent-data-loss trap: a new event
-            // type missing from it would restore the user with a stale email/password and
-            // nothing — no compiler error, no failing test — would say so (#138). The security
-            // stamp is deliberately NOT recovered: a restored account is issued a fresh stamp
-            // below, so a cookie captured while it was live cannot be revalidated after restore
-            // (#69, MID-1).
-            string? userName = null;
-            string? email = null;
-            string? passwordHash = null;
-
-            foreach (var e in stream.Where(e => e.Version < deletionVersion).Reverse())
-            {
-                userName ??= e.Data switch
-                {
-                    UserCreated ev => ev.UserName,
-                    UserUpdated ev => ev.UserName,
-                    UserNameChanged ev => ev.UserName,
-                    UserRestored ev => ev.UserName,
-                    _ => null,
-                };
-                email ??= e.Data switch
-                {
-                    UserCreated ev => ev.Email,
-                    UserUpdated ev => ev.Email,
-                    EmailChanged ev => ev.Email,
-                    UserRestored ev => ev.Email,
-                    _ => null,
-                };
-                passwordHash ??= e.Data switch
-                {
-                    UserCreated ev => ev.PasswordHash,
-                    UserUpdated ev => ev.PasswordHash,
-                    PasswordChanged ev => ev.PasswordHash,
-                    UserRestored ev => ev.PasswordHash,
-                    _ => null,
-                };
-
-                if (userName is not null && email is not null && passwordHash is not null)
-                    break;
-            }
-
-            using var session = documentStore.LightweightSession();
-
-            session.Events.Append(
-                userId.Value,
-                new UserRestored(
-                    userId,
-                    await currentUserService.GetCurrentUserIdAsync(cancellationToken)
-                )
-                {
-                    UserName = userName,
-                    Email = email,
-                    PasswordHash = passwordHash,
-                    SecurityStamp = GenerateSecurityStamp(),
-                }
-            );
-            await session.SaveChangesAsync(cancellationToken);
-            return IdentityResult.Success;
         }
         catch (Exception ex)
         {
@@ -556,6 +588,87 @@ public class UserStore<TUser>(
                 }
             );
         }
+    }
+
+    /// <summary>
+    /// Recovers the account fields <see cref="UserRestored" /> carries by scanning the
+    /// pre-deletion stream backwards for the most recent value of each, instead of replaying
+    /// a hand-maintained switch over every event type that ever touched the stream — a
+    /// silent-data-loss trap where a missing case would restore stale values with nothing
+    /// turning red (#138). Password resolution stops at the most recent password-determining
+    /// event, set OR removal: a <see cref="PasswordRemoved" /> means the account had no password
+    /// at deletion, so recovery leaves it null instead of scanning past it to an older,
+    /// already-removed hash (MID-9).
+    /// </summary>
+    private static async Task<(
+        string? UserName,
+        string? Email,
+        string? PasswordHash
+    )> RecoverPreDeletionFieldsAsync(
+        IDocumentSession session,
+        UserId userId,
+        CancellationToken cancellationToken
+    )
+    {
+        var stream = await session.Events.FetchStreamAsync(userId.Value, token: cancellationToken);
+        var deletionVersion = stream.LastOrDefault(e => e.Data is UserDeleted)?.Version
+            ?? stream.Count;
+
+        string? userName = null;
+        string? email = null;
+        string? passwordHash = null;
+        var passwordResolved = false;
+
+        foreach (var e in stream.Where(e => e.Version < deletionVersion).Reverse())
+        {
+            userName ??= e.Data switch
+            {
+                UserCreated ev => ev.UserName,
+                UserUpdated ev => ev.UserName,
+                UserNameChanged ev => ev.UserName,
+                UserRestored ev => ev.UserName,
+                _ => null,
+            };
+            email ??= e.Data switch
+            {
+                UserCreated ev => ev.Email,
+                UserUpdated ev => ev.Email,
+                EmailChanged ev => ev.Email,
+                UserRestored ev => ev.Email,
+                _ => null,
+            };
+
+            if (!passwordResolved)
+            {
+                switch (e.Data)
+                {
+                    case PasswordRemoved:
+                        passwordResolved = true;
+                        break;
+                    case UserCreated { PasswordHash: { } created }:
+                        passwordHash = created;
+                        passwordResolved = true;
+                        break;
+                    case UserUpdated { PasswordHash: { } updated }:
+                        passwordHash = updated;
+                        passwordResolved = true;
+                        break;
+                    case PasswordChanged { PasswordHash: { } changed }:
+                        passwordHash = changed;
+                        passwordResolved = true;
+                        break;
+                    case UserRestored { PasswordHash: { } restored }:
+                        passwordHash = restored;
+                        passwordResolved = true;
+                        break;
+                }
+            }
+
+            if (userName is not null && email is not null && passwordResolved)
+                break;
+        }
+
+        return (userName, email, passwordHash);
     }
 
     // A soft-deleted account must resolve to "no such user" when identity looks one up by id —
@@ -812,34 +925,43 @@ public class UserStore<TUser>(
         var userId = UserId.Parse(user.Id);
         var credentialId = Convert.ToBase64String(passkey.CredentialId);
 
-        var userEntity = await querySession
-            .Query<TUser>()
-            .FirstOrDefaultAsync(x => x.Id == user.Id, cancellationToken)
-            ?? throw new InvalidOperationException("User not found");
-
-        var isUpdate = userEntity.Passkeys.ContainsKey(credentialId);
-
-        if (isUpdate)
-        {
-            var existing = userEntity.Passkeys[credentialId].PasskeyInfo;
-
-            // Persist counter advances. Previously a counter-only change returned
-            // early and was never written, so the WebAuthn signature counter froze
-            // and counter-regression clone detection was impossible (#10). Skip only
-            // when nothing changed at all — including the signature counter — so an
-            // advancing authenticator's counter is recorded via a PasskeyUpdated.
-            if (existing.OnlyCountChanged(passkey) && existing.SignCount == passkey.SignCount)
-                return;
-        }
-
-        using var session = documentStore.LightweightSession();
-
-        session.Events.Append(
+        // Serialize on the stream (MID-5): read the current passkey/counter and append the
+        // create-or-update under one exclusive lock, so two concurrent assertions can't both
+        // read the old signature counter and race their writes.
+        await MutateUnderStreamLockAsync(
             userId.Value,
-            isUpdate ? new PasskeyUpdated(userId, passkey) : new PasskeyCreated(userId, passkey)
-        );
+            (_, current) =>
+            {
+                if (current is null)
+                    throw new InvalidOperationException("User not found");
 
-        await session.SaveChangesAsync(cancellationToken);
+                var isUpdate = current.Passkeys.ContainsKey(credentialId);
+                if (isUpdate)
+                {
+                    var existing = current.Passkeys[credentialId].PasskeyInfo;
+
+                    // Persist counter advances. Previously a counter-only change returned
+                    // early and was never written, so the WebAuthn signature counter froze
+                    // and counter-regression clone detection was impossible (#10). Skip only
+                    // when nothing changed at all — including the signature counter — so an
+                    // advancing authenticator's counter is recorded via a PasskeyUpdated.
+                    if (
+                        existing.OnlyCountChanged(passkey)
+                        && existing.SignCount == passkey.SignCount
+                    )
+                        return Task.FromResult(UserMutation.NoOp);
+                }
+
+                return Task.FromResult(
+                    UserMutation.Append(
+                        isUpdate
+                            ? new PasskeyUpdated(userId, passkey)
+                            : new PasskeyCreated(userId, passkey)
+                    )
+                );
+            },
+            cancellationToken
+        );
     }
 
     public async Task<IList<UserPasskeyInfo>> GetPasskeysAsync(
@@ -893,9 +1015,17 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
-        using var session = documentStore.LightweightSession();
-        session.Events.Append(user.UserId.Value, new PasskeyDeleted(user.UserId, credentialId));
-        await session.SaveChangesAsync(cancellationToken);
+        // Serialize on the stream (MID-5) so the delete can't clobber a concurrent passkey write.
+        await MutateUnderStreamLockAsync(
+            user.UserId.Value,
+            (_, current) =>
+                current is null
+                    ? Task.FromResult(UserMutation.NoOp)
+                    : Task.FromResult(
+                        UserMutation.Append(new PasskeyDeleted(user.UserId, credentialId))
+                    ),
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -930,26 +1060,31 @@ public class UserStore<TUser>(
                 )
             );
 
+        // A deleted role grants nothing (MID-4): exclude it so a role assignment never resolves
+        // to a soft-deleted role, and so a reused name binds to the live role, not a stale one.
         var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == normalizedRoleName,
+                role => role.NormalizedName == normalizedRoleName && !role.Deleted,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
 
-        using var session = documentStore.LightweightSession();
-        session.Events.Append(
+        var assignedBy = await currentUserService.GetCurrentUserIdAsync(cancellationToken);
+
+        // Serialize on the user's stream (MID-5) and confirm the account still exists under the
+        // lock, so a role is never assigned to a user being concurrently deleted.
+        return await MutateUnderStreamLockAsync(
             user.StreamId,
-            new RoleAssigned(
-                user.UserId,
-                role.RoleId,
-                await currentUserService.GetCurrentUserIdAsync(cancellationToken)
-            )
+            (_, current) =>
+                current is null || current.Deleted
+                    ? Task.FromResult(UserMutation.Fail(ConcurrencyFailure()))
+                    : Task.FromResult(
+                        UserMutation.Append(new RoleAssigned(user.UserId, role.RoleId, assignedBy))
+                    ),
+            cancellationToken
         );
-        await session.SaveChangesAsync(cancellationToken);
-        return IdentityResult.Success;
     }
 
     // IUserRoleStore<TUser> can only return Task, so a Failed result from the overload
@@ -1005,26 +1140,31 @@ public class UserStore<TUser>(
             );
         }
 
+        // A deleted role is treated as non-existent (MID-4): a reused name binds to the live role.
         var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == normalizedRoleName,
+                role => role.NormalizedName == normalizedRoleName && !role.Deleted,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
 
-        using var session = documentStore.LightweightSession();
-        session.Events.Append(
+        var unassignedBy = await currentUserService.GetCurrentUserIdAsync(cancellationToken);
+
+        // Serialize on the user's stream (MID-5).
+        return await MutateUnderStreamLockAsync(
             user.StreamId,
-            new RoleUnassigned(
-                user.UserId,
-                role.RoleId,
-                await currentUserService.GetCurrentUserIdAsync(cancellationToken)
-            )
+            (_, current) =>
+                current is null || current.Deleted
+                    ? Task.FromResult(UserMutation.Fail(ConcurrencyFailure()))
+                    : Task.FromResult(
+                        UserMutation.Append(
+                            new RoleUnassigned(user.UserId, role.RoleId, unassignedBy)
+                        )
+                    ),
+            cancellationToken
         );
-        await session.SaveChangesAsync(cancellationToken);
-        return IdentityResult.Success;
     }
 
     // IUserRoleStore<TUser> can only return Task, so a Failed result from the overload
@@ -1045,10 +1185,12 @@ public class UserStore<TUser>(
         if (user.Roles.Count == 0)
             return [];
 
+        // Exclude soft-deleted roles (MID-4): RoleDeleted leaves the role's name populated, so
+        // without this a deleted role still surfaces as a role claim and re-grants its authority.
         var streamIds = user.Roles.Select(r => r.Value).ToArray();
         var roles = await querySession
             .Query<Role>()
-            .Where(r => streamIds.Contains(r.StreamId))
+            .Where(r => streamIds.Contains(r.StreamId) && !r.Deleted)
             .ToListAsync(cancellationToken);
 
         return [.. roles.Select(r => r.Name).OfType<string>()];
@@ -1060,11 +1202,12 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
+        // A deleted role grants nothing (MID-4); treat it as non-existent for membership checks.
         var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == normalizedRoleName,
+                role => role.NormalizedName == normalizedRoleName && !role.Deleted,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");
@@ -1189,11 +1332,12 @@ public class UserStore<TUser>(
         CancellationToken cancellationToken
     )
     {
+        // A deleted role has no members for claim purposes (MID-4); treat it as non-existent.
         var normalizedRoleName = roleName.ToUpperInvariant();
         var role = await querySession
             .Query<Role>()
             .FirstOrDefaultAsync(
-                role => role.NormalizedName == normalizedRoleName,
+                role => role.NormalizedName == normalizedRoleName && !role.Deleted,
                 cancellationToken
             )
             ?? throw new InvalidOperationException($"Role '{roleName}' does not exist.");

@@ -205,6 +205,22 @@ internal sealed partial class UserProjection : SingleStreamProjection<User, Guid
         user.ContentVersion++;
     }
 
+    // A removal clears the field unconditionally — unlike the *Changed events above, whose null
+    // payload means "masked or unchanged" and is deliberately ignored (#67). Without a distinct
+    // event a genuine removal (PhoneNumberChanged/PasswordChanged with null) was silently dropped,
+    // so the old value stayed live (MID-9).
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "Called by Marten source-generated dispatcher"
+    )]
+    public void Apply(PhoneNumberRemoved @event, User user)
+    {
+        user.PhoneNumber = null;
+        Touch(user, @event);
+        user.ContentVersion++;
+    }
+
     [SuppressMessage(
         "Performance",
         "CA1822:Mark members as static",
@@ -214,6 +230,20 @@ internal sealed partial class UserProjection : SingleStreamProjection<User, Guid
     {
         if (@event.PasswordHash is not null)
             user.PasswordHash = @event.PasswordHash;
+        Touch(user, @event);
+        user.ContentVersion++;
+    }
+
+    // See Apply(PhoneNumberRemoved, ...): a removal clears the hash unconditionally, which a
+    // PasswordChanged(null) could never do (MID-9).
+    [SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "Called by Marten source-generated dispatcher"
+    )]
+    public void Apply(PasswordRemoved @event, User user)
+    {
+        user.PasswordHash = null;
         Touch(user, @event);
         user.ContentVersion++;
     }

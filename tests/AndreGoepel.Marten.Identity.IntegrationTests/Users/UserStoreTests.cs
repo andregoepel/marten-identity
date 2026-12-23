@@ -1249,6 +1249,254 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
 
     #endregion
 
+    #region Deleted roles (MID-4)
+
+    [Fact]
+    public async Task GetRolesAsync_DeletedRole_IsExcludedFromClaims()
+    {
+        // MID-4: RoleDeleted leaves the role's name populated, so a soft-deleted role must be
+        // filtered out here — otherwise it still surfaces as a role claim and re-grants authority.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await SeedRoleAsync("Member");
+        var fresh = await store.FindByIdAsync(user.Id, Ct);
+        await store.AddToRoleAsync(fresh!, "MEMBER", Ct);
+
+        // Act — the role is soft-deleted after assignment.
+        await SoftDeleteRoleAsync("Member");
+        var afterDelete = await store.FindByIdAsync(user.Id, Ct);
+        var roles = await store.GetRolesAsync(afterDelete!, Ct);
+
+        // Assert
+        Assert.Empty(roles);
+    }
+
+    [Fact]
+    public async Task IsInRoleAsync_DeletedRole_TreatedAsNonExistent()
+    {
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await SeedRoleAsync("Member");
+        var fresh = await store.FindByIdAsync(user.Id, Ct);
+        await store.AddToRoleAsync(fresh!, "MEMBER", Ct);
+        await SoftDeleteRoleAsync("Member");
+
+        // Act / Assert — a deleted role resolves to "does not exist" (MID-4).
+        var withRole = await store.FindByIdAsync(user.Id, Ct);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.IsInRoleAsync(withRole!, "MEMBER", Ct)
+        );
+    }
+
+    [Fact]
+    public async Task GetUsersInRoleAsync_DeletedRole_TreatedAsNonExistent()
+    {
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        await SeedRoleAsync("Member");
+        await SoftDeleteRoleAsync("Member");
+
+        // Act / Assert
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.GetUsersInRoleAsync("MEMBER", Ct)
+        );
+    }
+
+    [Fact]
+    public async Task AddToRoleAsync_DeletedRole_TreatedAsNonExistent()
+    {
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await SeedRoleAsync("Member");
+        await SoftDeleteRoleAsync("Member");
+        var fresh = await store.FindByIdAsync(user.Id, Ct);
+
+        // Act / Assert — a soft-deleted role cannot be assigned (MID-4).
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.AddToRoleAsync(fresh!, "MEMBER", Ct)
+        );
+    }
+
+    #endregion
+
+    #region Stream-lock serialization (MID-5)
+
+    [Fact]
+    public async Task DeleteAsync_ConcurrentCalls_SoftDeleteAppendedExactlyOnce()
+    {
+        // MID-5: delete now serializes on the stream and reloads committed state, so a second
+        // concurrent delete observes the deletion and no-ops instead of appending a duplicate.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        var snapshots = await Task.WhenAll(
+            Enumerable.Range(0, 2).Select(_ => store.FindByIdAsync(user.Id, Ct))
+        );
+
+        // Act — two deletes race from independent snapshots.
+        await Task.WhenAll(snapshots.Select(snapshot => store.DeleteAsync(snapshot!, Ct)));
+
+        // Assert — exactly one UserDeleted event.
+        await using var session = fixture.Store.QuerySession();
+        var stream = await session.Events.FetchStreamAsync(user.UserId.Value, token: Ct);
+        Assert.Single(stream.Select(e => e.Data).OfType<UserDeleted>());
+    }
+
+    [Fact]
+    public async Task AddToRoleAsync_ConcurrentlyDeletedUser_IsRejected()
+    {
+        // MID-5: the assignment reloads committed state under the stream lock, so a role is
+        // never pinned onto a user that was deleted in the meantime.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        await SeedRoleAsync("Member");
+        var staleSnapshot = await store.FindByIdAsync(user.Id, Ct);
+        await store.DeleteAsync(staleSnapshot!, Ct);
+
+        // Act — the caller holds a pre-deletion snapshot and tries to assign a role.
+        var result = await store.AddToRoleAsync(staleSnapshot!, "MEMBER", Ct);
+
+        // Assert
+        Assert.False(result.Succeeded);
+        Assert.Contains(result.Errors, e => e.Code == "ConcurrencyFailure");
+    }
+
+    [Fact]
+    public async Task RestoreAsync_ActiveUser_IsNoOpAndAppendsNothing()
+    {
+        // MID-5: restore reloads under the lock and skips a user that is not deleted, so it never
+        // appends a spurious UserRestored (which would re-issue a security stamp for nothing).
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+
+        // Act
+        var result = await store.RestoreAsync(user, Ct);
+
+        // Assert
+        Assert.True(result.Succeeded);
+        await using var session = fixture.Store.QuerySession();
+        var stream = await session.Events.FetchStreamAsync(user.UserId.Value, token: Ct);
+        Assert.DoesNotContain(stream.Select(e => e.Data), e => e is UserRestored);
+    }
+
+    #endregion
+
+    #region Password / phone removal (MID-9)
+
+    [Fact]
+    public async Task UpdateAsync_PasswordRemoved_ClearsHashAndAppendsPasswordRemoved()
+    {
+        // MID-9: a removal used to be emitted as PasswordChanged(null), which the projection
+        // treats as "masked/unchanged" and ignores — so RemovePassword reported success while the
+        // old hash stayed valid. A dedicated PasswordRemoved event must actually clear the hash.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser(); // PasswordHash = "hash"
+        await store.CreateAsync(user, Ct);
+        var loaded = await store.FindByIdAsync(user.Id, Ct);
+
+        // Act
+        loaded!.PasswordHash = null;
+        var result = await store.UpdateAsync(loaded, Ct);
+
+        // Assert — the hash is gone and the removal is recorded as its own event.
+        Assert.True(result.Succeeded);
+        var persisted = await store.FindByIdAsync(user.Id, Ct);
+        Assert.Null(persisted!.PasswordHash);
+
+        await using var session = fixture.Store.QuerySession();
+        var appended = (await session.Events.FetchStreamAsync(user.UserId.Value, token: Ct))
+            .Select(e => e.Data)
+            .ToList();
+        Assert.Single(appended.OfType<PasswordRemoved>());
+        Assert.DoesNotContain(appended, e => e is PasswordChanged);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_PhoneNumberRemoved_ClearsNumberAndAppendsPhoneNumberRemoved()
+    {
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser();
+        await store.CreateAsync(user, Ct);
+        var loaded = await store.FindByIdAsync(user.Id, Ct);
+        loaded!.PhoneNumber = "+49 123 4567890";
+        Assert.True((await store.UpdateAsync(loaded, Ct)).Succeeded);
+
+        // Act — clear the number.
+        loaded.PhoneNumber = null;
+        var result = await store.UpdateAsync(loaded, Ct);
+
+        // Assert
+        Assert.True(result.Succeeded);
+        var persisted = await store.FindByIdAsync(user.Id, Ct);
+        Assert.Null(persisted!.PhoneNumber);
+
+        await using var session = fixture.Store.QuerySession();
+        var appended = (await session.Events.FetchStreamAsync(user.UserId.Value, token: Ct))
+            .Select(e => e.Data)
+            .ToList();
+        Assert.Single(appended.OfType<PhoneNumberRemoved>());
+    }
+
+    [Fact]
+    public async Task UserManager_RemovePasswordAsync_InvalidatesStoredPassword()
+    {
+        // Behaviour-level proof of MID-9: after RemovePasswordAsync the stored hash is gone, so a
+        // sign-in can no longer validate the old password.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        using var userManager = BuildUserManager(store);
+        var user = UserStoreTestHelpers.NewUser();
+        Assert.True((await userManager.CreateAsync(user, "C0rrectHorseBattery!")).Succeeded);
+        var withPassword = await store.FindByIdAsync(user.Id, Ct);
+        Assert.True(await store.HasPasswordAsync(withPassword!, Ct));
+
+        // Act
+        var removed = await userManager.RemovePasswordAsync(withPassword!);
+
+        // Assert
+        Assert.True(removed.Succeeded);
+        var afterRemoval = await store.FindByIdAsync(user.Id, Ct);
+        Assert.Null(afterRemoval!.PasswordHash);
+        Assert.False(await store.HasPasswordAsync(afterRemoval, Ct));
+    }
+
+    [Fact]
+    public async Task RestoreAsync_AfterPasswordRemoved_DoesNotResurrectOldPassword()
+    {
+        // MID-9 interaction with restore: once a password is removed, deleting and restoring the
+        // account must not scan past the removal to an older hash and bring the password back.
+        // Arrange
+        var store = UserStoreTestHelpers.BuildStore(fixture.Store);
+        var user = UserStoreTestHelpers.NewUser(); // PasswordHash = "hash"
+        await store.CreateAsync(user, Ct);
+        var loaded = await store.FindByIdAsync(user.Id, Ct);
+        loaded!.PasswordHash = null;
+        Assert.True((await store.UpdateAsync(loaded, Ct)).Succeeded);
+        await store.DeleteAsync(loaded, Ct);
+
+        // Act
+        Assert.True((await store.RestoreAsync(loaded, Ct)).Succeeded);
+
+        // Assert — the restored account still has no password.
+        var persisted = await store.FindByIdAsync(user.Id, Ct);
+        Assert.Null(persisted!.PasswordHash);
+    }
+
+    #endregion
+
     #region Helpers
 
     // Fixed timestamp so two passkeys built from the same credential differ only by
@@ -1282,6 +1530,15 @@ public sealed class UserStoreTests(MartenFixture fixture) : IAsyncLifetime
         await using var session = fixture.Store.LightweightSession();
         var roleId = RoleId.New();
         session.Events.Append(roleId.Value, new RoleCreated(roleId, name, UserId.New()));
+        await session.SaveChangesAsync(Ct);
+    }
+
+    private async Task SoftDeleteRoleAsync(string name)
+    {
+        var normalized = name.ToUpperInvariant();
+        await using var session = fixture.Store.LightweightSession();
+        var role = await session.Query<Role>().SingleAsync(r => r.NormalizedName == normalized, Ct);
+        session.Events.Append(role.StreamId, new RoleDeleted(role.RoleId, UserId.New()));
         await session.SaveChangesAsync(Ct);
     }
 

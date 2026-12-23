@@ -633,6 +633,39 @@ public class UserProjectionTests
     }
 
     [Fact]
+    public void Apply_PasswordRemoved_ClearsHash_BumpsContentVersion()
+    {
+        // MID-9: unlike PasswordChanged(null), a removal clears the hash unconditionally so the
+        // old password can no longer validate.
+        // Arrange
+        var user = new User { PasswordHash = "original", ContentVersion = 2 };
+        var @event = new PasswordRemoved(UserId.New());
+
+        // Act
+        _projection.Apply(@event, user);
+
+        // Assert
+        Assert.Null(user.PasswordHash);
+        Assert.Equal(3, user.ContentVersion);
+    }
+
+    [Fact]
+    public void Apply_PhoneNumberRemoved_ClearsNumber_BumpsContentVersion()
+    {
+        // MID-9: a removal clears the phone number unconditionally.
+        // Arrange
+        var user = new User { PhoneNumber = "+49 123 456", ContentVersion = 2 };
+        var @event = new PhoneNumberRemoved(UserId.New());
+
+        // Act
+        _projection.Apply(@event, user);
+
+        // Assert
+        Assert.Null(user.PhoneNumber);
+        Assert.Equal(3, user.ContentVersion);
+    }
+
+    [Fact]
     public void Apply_SecurityStampRotated_UpdatesStamp()
     {
         // Arrange
