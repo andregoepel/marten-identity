@@ -44,9 +44,12 @@ public sealed class PublicBaseUriStartupValidatorTests
         var validator = Build(publicBaseUri: null, environmentName: "Development");
 
         // Act
-        await validator.StartAsync(TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(() =>
+            validator.StartAsync(TestContext.Current.CancellationToken)
+        );
 
-        // Assert — reaching here without throwing is the assertion (Development only warns).
+        // Assert
+        Assert.Null(exception);
     }
 
     [Fact]
@@ -56,9 +59,12 @@ public sealed class PublicBaseUriStartupValidatorTests
         var validator = Build(new Uri("https://id.example.com/"), environmentName: "Production");
 
         // Act
-        await validator.StartAsync(TestContext.Current.CancellationToken);
+        var exception = await Record.ExceptionAsync(() =>
+            validator.StartAsync(TestContext.Current.CancellationToken)
+        );
 
-        // Assert — no throw.
+        // Assert
+        Assert.Null(exception);
     }
 
     [Fact]

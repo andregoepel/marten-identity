@@ -54,11 +54,15 @@ internal sealed class AccountLinkBuilder(
         // starting when PublicBaseUri is unset in any other environment. In Development the
         // circuit base URI is used so local runs work without configuration; the missing value
         // was already reported once as a startup warning.
-        logger.LogDebug(
-            "MartenIdentityBlazorOptions.PublicBaseUri is not configured; building the account "
-                + "link from the circuit base URI {BaseUri} (Development fallback).",
-            navigation.BaseUri
-        );
+        if (logger.IsEnabled(LogLevel.Debug))
+        {
+            logger.LogDebug(
+                "MartenIdentityBlazorOptions.PublicBaseUri is not configured; building the account "
+                    + "link from the circuit base URI {BaseUri} (Development fallback).",
+                navigation.BaseUri
+            );
+        }
+
         return new Uri(navigation.BaseUri);
     }
 

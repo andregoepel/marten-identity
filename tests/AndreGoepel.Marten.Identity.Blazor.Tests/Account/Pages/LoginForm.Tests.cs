@@ -243,8 +243,8 @@ public class LoginFormTests : BunitContext
 
         // Assert — same generic error as every other failure (non-enumerating), no store hit,
         // and no sign-in handoff produced.
-        Assert.Single(Notifications.Messages);
-        Assert.Equal(NotificationSeverity.Error, Notifications.Messages[0].Severity);
+        var message = Assert.Single(Notifications.Messages);
+        Assert.Equal(NotificationSeverity.Error, message.Severity);
         await um.DidNotReceive().FindByEmailAsync(Arg.Any<string>());
         _limiter.DidNotReceive().RegisterFailure(Arg.Any<LoginAttemptKey>());
         Assert.Empty(cut.FindAll("input[name=token]"));
