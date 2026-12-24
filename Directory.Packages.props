@@ -8,31 +8,31 @@
   </ItemGroup>
 
   <ItemGroup Label="Marten">
-    <PackageVersion Include="Marten" Version="10.3.0" />
-    <PackageVersion Include="Marten.AspNetCore" Version="10.3.0" />
+    <PackageVersion Include="Marten" Version="10.7.0" />
+    <PackageVersion Include="Marten.AspNetCore" Version="10.7.0" />
     <PackageVersion Include="AndreGoepel.Marten.Configuration" Version="2.0.0" />
     <PackageVersion Include="AndreGoepel.Marten.Testing" Version="2.0.5" />
   </ItemGroup>
 
   <ItemGroup Label="Scheduling">
-    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.0" />
+    <PackageVersion Include="Quartz.Extensions.Hosting" Version="4.10.1" />
   </ItemGroup>
 
   <ItemGroup Label="UI">
-    <PackageVersion Include="AndreGoepel.Design.Blazor" Version="2.0.0" />
-    <PackageVersion Include="Radzen.Blazor" Version="13.8.0" />
+    <PackageVersion Include="AndreGoepel.Design.Blazor" Version="2.0.1" />
+    <PackageVersion Include="Radzen.Blazor" Version="13.8.2" />
   </ItemGroup>
 
   <ItemGroup Label="E2E (browser-driven tests)">
-    <PackageVersion Include="AndreGoepel.Testing.E2E" Version="2.0.0" />
+    <PackageVersion Include="AndreGoepel.Testing.E2E" Version="2.0.2" />
     <PackageVersion Include="Aspire.Hosting.Testing" Version="17.0.2" />
     <!-- GHSA-r5w3-c3gf-w53h: patch the transitive YamlDotNet dependency of Aspire. -->
     <PackageVersion Include="YamlDotNet" Version="18.1.2" />
-    <PackageVersion Include="Microsoft.Playwright" Version="1.66.0" />
+    <PackageVersion Include="Microsoft.Playwright" Version="1.66.1" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
-    <PackageVersion Include="AndreGoepel.Testing.Bunit" Version="2.0.0" />
+    <PackageVersion Include="AndreGoepel.Testing.Bunit" Version="2.0.2" />
     <PackageVersion Include="bunit" Version="2.15.2" />
     <PackageVersion Include="coverlet.collector" Version="10.1.1" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />

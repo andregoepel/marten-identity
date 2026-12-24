@@ -4,11 +4,11 @@
     "net11.0": {
       "AndreGoepel.Testing.Bunit": {
         "type": "Direct",
-        "requested": "[2.0.0, )",
-        "resolved": "2.0.0",
-        "contentHash": "FSO6mZzkmJTpVquUk2q8WzvcaeTZ2Fh2GWoXeU6I0e++QvC8dY7gR3DlGYUTb0TLubo+f6Kqdum24WwGDgz29w==",
+        "requested": "[2.0.2, )",
+        "resolved": "2.0.2",
+        "contentHash": "TseAJnzU6vv7vdLmcjkpbPJbrxRZIxq6jEpJ2acvm8v4HqIan6IoXMnJGo7mEOa9DQikrxHk5V8V9mRq3XjTEQ==",
         "dependencies": {
-          "AngleSharp": "1.11.1",
+          "AngleSharp": "1.11.2",
           "bunit": "2.15.2"
         }
       },
@@ -67,8 +67,8 @@
       },
       "AngleSharp": {
         "type": "Transitive",
-        "resolved": "1.11.1",
-        "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
+        "resolved": "1.11.2",
+        "contentHash": "Ny7ABb9kPRu93VQj53mjrQ1fhymWaFtYRg2ZqaV3CKEOYrqe5NLKhJSp0MluU3Hj0edPkqbG8XwHezYpnGvVIQ=="
       },
       "AngleSharp.Css": {
         "type": "Transitive",
@@ -401,7 +401,7 @@
       "andregoepel.marten.identity.blazor": {
         "type": "Project",
         "dependencies": {
-          "AndreGoepel.Design.Blazor": "[2.0.0, )",
+          "AndreGoepel.Design.Blazor": "[2.0.1, )",
           "AndreGoepel.Marten.Configuration": "[2.0.0, )",
           "AndreGoepel.Marten.Identity": "[3.0.0, )",
           "Marten": "[10.3.0, )",
@@ -416,9 +416,9 @@
       },
       "AndreGoepel.Design.Blazor": {
         "type": "CentralTransitive",
-        "requested": "[2.0.0, )",
-        "resolved": "2.0.0",
-        "contentHash": "i18co0/PRUo7WilUtDK3zHeA+r09d0d4mBc3wp1HUHNlWW8uDD94e4ux4w/ev0QnUf09ZT3QYN+C0b7XC0/5MA==",
+        "requested": "[2.0.1, )",
+        "resolved": "2.0.1",
+        "contentHash": "eO+Gf+cXl7eO+wo6bY2Fzo9n/1+StKEF11RxI6SAv62m0ApzJt/CukbMQj/fRDtciM8LNSQbHSX5b+aTV0pXow==",
         "dependencies": {
           "Radzen.Blazor": "13.8.0"
         }
