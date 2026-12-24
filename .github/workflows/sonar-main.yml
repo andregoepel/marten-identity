@@ -18,9 +18,9 @@ jobs:
       github.repository == 'andregoepel/marten-identity' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    uses: andregoepel/workflows/.github/workflows/sonar-library.yml@f963972e849806da5fb3ccbec1c82f36e98d0fb2
+    uses: andregoepel/workflows/.github/workflows/sonar-library.yml@c1ed9bd4ed54e534f75d03715bc161ceca26c078
     secrets:
       SONAR_SCAN_TOKEN: ${{ secrets.SONAR_SCAN_TOKEN }}
       SONAR_VERIFY_TOKEN: ${{ secrets.SONAR_VERIFY_TOKEN }}
     with:
-      tool-revision: f963972e849806da5fb3ccbec1c82f36e98d0fb2
+      tool-revision: c1ed9bd4ed54e534f75d03715bc161ceca26c078
