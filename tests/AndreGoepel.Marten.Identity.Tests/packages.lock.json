@@ -382,8 +382,8 @@
       },
       "Quartz": {
         "type": "Transitive",
-        "resolved": "4.10.1",
-        "contentHash": "Je1hwlZESpr6Vw/lnNY9jiwqhkoyAgMxufj3q/pCS9bXMlCD6jZjJG0YmEGMvUngu4m5cHziJufYNgteCXG2yg==",
+        "resolved": "4.11.0",
+        "contentHash": "A/r2XR6zUpPfbbENhz+SEXL99yMUhndUp5jsJYQbw2yN/oum5q4JMiyeGJmxZ8CpH2JQDk3qfKSyXErnWorjrg==",
         "dependencies": {
           "Microsoft.Extensions.Configuration.Binder": "10.0.0",
           "Microsoft.Extensions.DependencyInjection": "10.0.0",
@@ -518,7 +518,7 @@
           "AndreGoepel.Marten.Identity.Abstractions": "[3.0.0, )",
           "Marten": "[10.7.0, )",
           "Marten.AspNetCore": "[10.7.0, )",
-          "Quartz.Extensions.Hosting": "[4.10.1, )"
+          "Quartz.Extensions.Hosting": "[4.11.0, )"
         }
       },
       "andregoepel.marten.identity.abstractions": {
@@ -564,11 +564,11 @@
       },
       "Quartz.Extensions.Hosting": {
         "type": "CentralTransitive",
-        "requested": "[4.10.1, )",
-        "resolved": "4.10.1",
-        "contentHash": "JAxGMKJF/6AuwpNOgkX/opdFUdwD6sji6ac5Ed9DT8raoqRUNzTe8kKDxUta5SAp/hlxj4bSJxQQCZ6Fd2qX4w==",
+        "requested": "[4.11.0, )",
+        "resolved": "4.11.0",
+        "contentHash": "UxaHOjMxU6Cyf6hciyczQ4qqlMO5skDsgbqvvv3mBH5g19y8Wdvjo+OFb39R4SW5u10lmxfHrcps7MNntu3Bww==",
         "dependencies": {
-          "Quartz": "4.10.1"
+          "Quartz": "4.11.0"
         }
       }
     }
